@@ -1,16 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { lang as rootLang } from "next/root-params";
+import { Suspense } from "react";
 import { Footer, Header } from "@/components/chrome";
 import { ProductForm } from "@/components/product-form";
 import { getCatalog } from "@/lib/catalog";
-import { isLang } from "@/lib/i18n";
+import { dict, isLang } from "@/lib/i18n";
 import { viewRegions } from "@/lib/view";
 
 type Props = PageProps<"/[lang]/p/[slug]">;
-
-export async function generateStaticParams() {
-  return (await getCatalog()).products.map((p) => ({ slug: p.id }));
-}
 
 async function load({ params }: Props) {
   const { lang, slug } = await params;
@@ -28,7 +26,22 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   return { title: product.name, description: tagline, alternates: { languages: { ar: `/ar/p/${slug}`, en: `/en/p/${slug}` } } };
 }
 
+/**
+ * There is no generateStaticParams here on purpose. With it, Next stores the catalogue of the last deploy inside the
+ * part all product pages share: a changed price then shows late, and a product added later does not open.
+ * Pages are drawn on each visit instead, from the cached catalogue and without reaching the database.
+ */
 export default async function ProductPage(props: Props) {
+  const lang = await rootLang();
+  if (!lang || !isLang(lang)) notFound();
+  return (
+    <Suspense fallback={<><Header lang={lang} /><main className="w wait mute" role="status">{dict[lang].loading}</main></>}>
+      <Body {...props} />
+    </Suspense>
+  );
+}
+
+async function Body(props: Props) {
   const { lang, slug, product, tagline, regions } = await load(props);
   return (
     <>

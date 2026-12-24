@@ -1,5 +1,5 @@
 /** Checks shared by the form and the server. */
-const latin = (v: string) =>
+export const latin = (v: string) =>
   v.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
 
 /** Letters and digits only, so one receipt always compares equal to itself. */

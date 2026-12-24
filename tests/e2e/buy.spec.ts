@@ -8,7 +8,7 @@ const noOverflow = async (page: Page) =>
 
 test("a customer buys, sends the receipt and follows the order", async ({ page }, info) => {
   const problems: string[] = [];
-  page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
+  page.on("console", (m) => m.type() === "error" && problems.push(`${m.text()} ${m.location().url}`));
   page.on("pageerror", (e) => problems.push(String(e)));
   const shot = (n: string) => page.screenshot({ path: `test-results/shots/${info.project.name}-${n}.png`, fullPage: true });
 

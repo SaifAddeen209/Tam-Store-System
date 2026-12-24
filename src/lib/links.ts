@@ -20,4 +20,19 @@ export function readToken(token: string): string | null {
   return timingSafeEqual(Buffer.from(m[6]), Buffer.from(sign(id))) ? id : null;
 }
 
+/** Links a Telegram chat. It cannot open the order, so Telegram never holds the order's own secret in a command. */
+const chatSign = (what: string) => createHmac("sha256", secret()).update(`chat:${what}`).digest("base64url").slice(0, 24);
+export const chatToken = (kind: "o" | "s", id: string | number) => {
+  const plain = `${kind}${String(id).replaceAll("-", "")}`;
+  return `${plain}_${chatSign(plain)}`;
+};
+export function readChatToken(token: string): { kind: "o"; id: string } | { kind: "s"; id: number } | null {
+  const m = /^(o[0-9a-f]{32}|s\d{1,9})_([\w-]{24})$/.exec(token);
+  if (!m || !timingSafeEqual(Buffer.from(m[2]), Buffer.from(chatSign(m[1])))) return null;
+  const id = m[1].slice(1);
+  return m[1][0] === "s"
+    ? { kind: "s", id: Number(id) }
+    : { kind: "o", id: id.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5") };
+}
+
 export const hashIp = (ip: string) => createHmac("sha256", secret()).update(`ip:${ip}`).digest("base64url").slice(0, 22);

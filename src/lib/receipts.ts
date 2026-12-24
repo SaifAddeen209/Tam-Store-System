@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
@@ -47,4 +47,11 @@ export async function dropReceipt(key: string) {
   const b = bucket();
   if (b) await b.remove([key]);
   else await rm(local(key), { force: true });
+}
+
+export async function readReceipt(key: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  const b = bucket();
+  if (!b) return readFile(local(key)).then((f) => new Uint8Array(f), () => null);
+  const { data } = await b.download(key);
+  return data ? new Uint8Array(await data.arrayBuffer()) : null;
 }

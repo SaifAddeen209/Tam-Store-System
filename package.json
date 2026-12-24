@@ -11,6 +11,7 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "db:migrate": "node scripts/migrate.mjs",
+    "staff:first": "node scripts/first-manager.mjs",
     "db:demo": "node scripts/migrate.mjs --demo"
   },
   "dependencies": {

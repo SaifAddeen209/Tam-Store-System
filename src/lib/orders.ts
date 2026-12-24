@@ -4,6 +4,7 @@ import { db } from "./db";
 import type { Delivery, Region } from "./catalog";
 import type { Lang } from "./i18n";
 import { convert } from "./money";
+import { site, tellTeam } from "./notify";
 
 export type Status =
   | "awaiting_payment" | "reviewing" | "rejected" | "underpaid" | "activating" | "delivered" | "cancelled" | "expired";
@@ -14,6 +15,7 @@ export type Order = {
   id: string; number: number; status: Status; productId: string; product: string; delivery: Delivery; months: number;
   price: number; rates: Region[]; regionId: string | null; amount: number | null; received: number | null;
   phone: string | null; email: string | null; note: string | null; userId: string | null; createdAt: Date;
+  kind: "new" | "renewal" | "replacement"; termDays: number; telegram: boolean;
 };
 
 const ORDERS_PER_HOUR = 40; // for one address: Yemeni networks put many customers behind one
@@ -26,20 +28,21 @@ export async function createOrder(input: { optionId: number; regionId: string | 
     const [{ n }] = await tx<{ n: number }[]>`
       select count(*)::int as n from orders where ip_hash = ${input.ipHash} and created_at > now() - interval '1 hour'`;
     if (n >= ORDERS_PER_HOUR) return { error: "limit" };
-    const [row] = await tx<{ id: string }[]>`
-      insert into orders (lang, product_id, product_name, delivery, months, price_sar, rates, region_id, ip_hash)
+    const [row] = await tx<{ id: string; number: number; product: string }[]>`
+      insert into orders (lang, product_id, product_name, delivery, months, price_sar, rates, region_id, ip_hash, term_days)
       select ${input.lang}, p.id, p.name, o.delivery, o.months, o.price_sar,
         (select json_agg(json_build_object('id', r.id, 'nameAr', r.name_ar, 'nameEn', r.name_en, 'symbolAr', r.symbol_ar,
           'symbolEn', r.symbol_en, 'decimals', r.decimals, 'rate', r.rate) order by r.sort)
           from regions r where r.active and r.rate is not null),
-        (select id from regions where id = ${input.regionId} and active and rate is not null), ${input.ipHash}
+        (select id from regions where id = ${input.regionId} and active and rate is not null), ${input.ipHash}, o.months * 30
       from product_options o join products p on p.id = o.product_id
       where o.id = ${input.optionId} and o.active and p.active and p.in_stock
         and exists (select 1 from regions where active and rate is not null)
-      returning id`;
+      returning id, number::int, product_name as product`;
     if (!row) return { error: "option" };
+    await tellTeam(tx, ["manager"], `طلب جديد T-${row.number} (${row.product})، ينتظر الدفع.`, `new:${row.id}`);
     await tx`insert into order_events (order_id, actor, type) values (${row.id}, 'customer', 'created')`;
-    return row;
+    return { id: row.id };
   });
 }
 
@@ -48,7 +51,8 @@ const select = (sql: Db) => sql`
   select id, number::int, product_id as "productId", product_name as product, delivery, months, price_sar::float8 as price, rates,
     case when status = 'awaiting_payment' and expires_at <= now() then 'expired' else status::text end as status,
     region_id as "regionId", amount::float8, amount_received::float8 as received, customer_phone as phone,
-    customer_email as email, review_note as note, user_id as "userId", created_at as "createdAt"
+    customer_email as email, review_note as note, user_id as "userId", created_at as "createdAt",
+    kind, term_days as "termDays", telegram_chat_id is not null as telegram
   from orders`;
 
 export async function getOrder(id: string): Promise<Order | null> {
@@ -111,9 +115,9 @@ export async function submitReceipt(id: string, input: ReceiptInput): Promise<{ 
     const [wallet] = await tx`
       select 1 from wallets where id = ${input.walletId} and active and ${input.regionId} = any(region_ids)`;
     if (!wallet || due === null) return { error: "wallet" };
-    await tx`
+    const [receipt] = await tx<{ id: number }[]>`
       insert into receipts (order_id, storage_key, tx_number, wallet_id, region_id, amount)
-      values (${id}, ${input.storageKey}, ${input.tx}, ${input.walletId}, ${input.regionId}, ${due})`;
+      values (${id}, ${input.storageKey}, ${input.tx}, ${input.walletId}, ${input.regionId}, ${due}) returning id::int`;
     await tx`
       update orders set status = 'reviewing', region_id = ${input.regionId}, wallet_id = ${input.walletId},
         amount = ${order.status === "underpaid" ? order.amount : due}, customer_phone = ${input.phone},
@@ -122,6 +126,7 @@ export async function submitReceipt(id: string, input: ReceiptInput): Promise<{ 
     await tx`
       insert into order_events (order_id, actor, type, data)
       values (${id}, 'customer', 'receipt_sent', ${tx.json({ tx: input.tx, amount: due, region: input.regionId })})`;
+    await tellTeam(tx, ["manager", "reviewer"], `سند جديد للطلب T-${order.number} (${order.product}).\n${site()}/admin/receipts`, `receipt:${receipt.id}`);
     return { ok: true };
   });
 }

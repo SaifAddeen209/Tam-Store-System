@@ -30,9 +30,9 @@ export type PayRegion = { id: string; name: string; due: string };
 export type PayWallet = { id: number; name: string; number: string; holder: string | null; regions: string[] };
 type Errors = Partial<Record<"file" | "tx" | "phone" | "email", OrderError>>;
 
-export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, needEmail, phone: savedPhone, email: savedEmail, canCancel }: {
+export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, needEmail, phone: savedPhone, email: savedEmail, canCancel, canEdit }: {
   lang: Lang; token: string; regions: PayRegion[]; wallets: PayWallet[]; fixedRegion: string | null;
-  summary: { product: string; delivery: string; duration: string }; needEmail: boolean; phone: string; email: string; canCancel: boolean;
+  summary: { product: string; delivery: string; duration: string }; needEmail: boolean; phone: string; email: string; canCancel: boolean; canEdit: boolean;
 }) {
   const t = dict[lang];
   const router = useRouter();
@@ -183,7 +183,7 @@ export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, n
           <form action={dropOrder} style={{ display: "grid", gap: 10, marginTop: 10 }}>
             <input type="hidden" name="lang" value={lang} />
             <input type="hidden" name="token" value={token} />
-            <button className="btn ink-line" name="next" value="product" disabled={busy}>{t.edit}</button>
+            {canEdit && <button className="btn ink-line" name="next" value="product" disabled={busy}>{t.edit}</button>}
             <button className="btn ink-line" name="next" value="order" disabled={busy}>{t.cancel}</button>
           </form>
         )}

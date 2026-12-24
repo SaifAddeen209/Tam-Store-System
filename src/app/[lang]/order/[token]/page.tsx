@@ -4,14 +4,19 @@ import { notFound } from "next/navigation";
 import { lang as rootLang } from "next/root-params";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { renewOrder, reportBroken } from "@/app/actions";
+import { Account } from "@/components/account";
 import { Header, WhatsApp } from "@/components/chrome";
 import { Copy } from "@/components/copy";
 import { PayForm } from "@/components/pay-form";
 import { Refresh } from "@/components/refresh";
+import { getSubscription, type Subscription } from "@/lib/admin/subs";
 import { getUser } from "@/lib/auth";
+import { addDays, daysUntil, showDate } from "@/lib/dates";
 import { dict, isLang, type Lang } from "@/lib/i18n";
-import { orderToken, readToken } from "@/lib/links";
+import { chatToken, orderToken, readToken } from "@/lib/links";
 import { format } from "@/lib/money";
+import { botName } from "@/lib/notify";
 import { amountDue, canPay, claimOrder, getOrder, getWallets, type Order } from "@/lib/orders";
 
 type Props = PageProps<"/[lang]/order/[token]">;
@@ -20,7 +25,7 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default async function OrderPage({ params, searchParams }: Props) {
   const lang = await rootLang();
-  if (!isLang(lang)) notFound();
+  if (!lang || !isLang(lang)) notFound();
   return (
     <>
       <Header lang={lang} browse={false} />
@@ -41,7 +46,12 @@ async function Body({ lang, params, searchParams }: { lang: Lang; params: Props[
     if (user) await claimOrder(order.id, user.id);
   }
   const paying = order.status === "awaiting_payment" || (canPay(order.status) && (await searchParams).step === "pay");
-  return paying ? <Pay lang={lang} order={order} /> : <Track lang={lang} order={order} />;
+  if (paying) return <Pay lang={lang} order={order} />;
+  if (order.status === "delivered") {
+    const sub = await getSubscription(order.id);
+    if (sub) return <Delivered lang={lang} order={order} sub={sub} renewOff={(await searchParams).renew === "off"} />;
+  }
+  return <Track lang={lang} order={order} />;
 }
 
 async function Pay({ lang, order }: { lang: Lang; order: Order }) {
@@ -55,10 +65,83 @@ async function Pay({ lang, order }: { lang: Lang; order: Order }) {
   return (
     <PayForm
       lang={lang} token={orderToken(order.id)} regions={regions} wallets={[...wallets]} fixedRegion={order.regionId}
-      summary={{ product: order.product, delivery: order.delivery === "shared" ? t.shared : t.email, duration: t.months(order.months) }}
+      summary={{ product: order.product, delivery: order.delivery === "shared" ? t.shared : t.email, duration: order.kind === "replacement" ? t.days(order.termDays / 30) : t.months(order.months) }}
       needEmail={order.delivery === "email"} phone={order.phone ?? ""} email={order.email ?? ""}
-      canCancel={order.status === "awaiting_payment"}
+      canCancel={order.status === "awaiting_payment"} canEdit={order.kind === "new"}
     />
+  );
+}
+
+function Delivered({ lang, order, sub, renewOff }: { lang: Lang; order: Order; sub: Subscription; renewOff: boolean }) {
+  const t = dict[lang];
+  const token = orderToken(order.id);
+  const running = sub.endsAt > new Date() && !sub.released;
+  const left = Math.max(1, daysUntil(sub.endsAt));
+  return (
+    <main className="w page">
+      <div style={{ marginBottom: 26 }}>
+        <h1 className="title">{running ? t.status.delivered[0] : `${t.endedOn} ${showDate(sub.endsAt, lang)}`}</h1>
+        {running && <p className="mute lead">{t.status.delivered[1]}</p>}
+      </div>
+      <div className="split">
+        <div className="paper">
+          <div className="kv" style={{ paddingBlock: 0 }}>
+            <div>
+              <strong className="display" style={{ display: "block", fontSize: 22 }}><bdi>{order.product}</bdi></strong>
+              <span className="mute">{order.delivery === "shared" ? t.kindShared : t.kindEmail}</span>
+            </div>
+            <span className="mute" style={{ textAlign: "end" }}>{t.order} <bdi dir="ltr">T-{order.number}</bdi></span>
+          </div>
+          {running && <div className="cut" aria-hidden="true" />}
+          {running && sub.delivery === "email" && <><h2>{t.onEmail}</h2><p style={{ marginTop: 6, fontSize: 19, fontWeight: 700, overflowWrap: "anywhere" }}><bdi dir="ltr">{sub.email}</bdi></p></>}
+          {running && sub.delivery === "shared" && (sub.hasAccount ? (
+            <>
+              <h2>{t.accountTitle}</h2>
+              <Account lang={lang} token={token} />
+              <p className="mute small">{t.keepPassword}</p>
+              {sub.problem ? <p className="fix" role="status" style={{ marginBottom: 0 }}>{t.brokenSent}</p> : (
+                <form action={reportBroken} style={{ marginTop: 14 }}>
+                  <input type="hidden" name="token" value={token} />
+                  <button className="btn ink-line wide">{t.broken}</button>
+                </form>
+              )}
+            </>
+          ) : <p style={{ fontWeight: 600 }}>{t.accountWaiting}</p>)}
+        </div>
+        <div className="aside">
+          <section>
+            {running && <><p className="mute">{t.endsOn}</p><p className="display" style={{ fontSize: 30, fontWeight: 800, lineHeight: 1.4 }}>{showDate(sub.endsAt, lang)}</p></>}
+            <p style={{ marginBlock: "6px 16px" }}>{running ? t.renewEarly(left, showDate(addDays(sub.endsAt, order.months * 30), lang)) : t.renewLate}</p>
+            {renewOff && <p className="notice" role="alert" style={{ marginBottom: 14 }}>{t.renewOff}</p>}
+            {sub.openOrder ? <Link className="btn gold wide" href={`/${lang}/order/${orderToken(sub.openOrder)}`}>{t.renewOpen}</Link> : (
+              <form action={renewOrder}>
+                <input type="hidden" name="lang" value={lang} />
+                <input type="hidden" name="token" value={token} />
+                <button className="btn gold wide">{t.renew}</button>
+              </form>
+            )}
+          </section>
+          <Telegram lang={lang} order={order} on={sub.telegram} />
+          <p>{t.saveLink}</p>
+          <Copy className="line" value={null} label={t.copyLink} done={t.copied} />
+          <WhatsApp lang={lang} className="line" text={`${t.order} T-${order.number}`} />
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function Telegram({ lang, order, on }: { lang: Lang; order: Order; on: boolean }) {
+  const t = dict[lang];
+  const bot = botName();
+  if (!bot) return null;
+  if (on) return <p className="mute">{t.tgOn}</p>;
+  return (
+    <section>
+      <h2>{t.tgTitle}</h2>
+      <p className="mute" style={{ margin: "4px 0 16px" }}>{t.tgText}</p>
+      <a className="btn line wide" href={`https://t.me/${bot}?start=${chatToken("o", order.id)}`} target="_blank" rel="noreferrer">{t.tgButton}</a>
+    </section>
   );
 }
 
@@ -118,6 +201,7 @@ function Track({ lang, order }: { lang: Lang; order: Order }) {
           )}
           {order.status === "underpaid" && rest !== null && order.received !== null && (
             <>
+              {order.note && <div className="fix"><strong>{t.howToFix}</strong>{order.note}</div>}
               <div className="cut" aria-hidden="true" />
               <div className="kv"><span className="mute">{t.received}</span><strong>{money(order.received)}</strong></div>
               <div className="kv sum"><span>{t.remaining}</span><strong className="display">{money(rest)}</strong></div>
@@ -129,6 +213,7 @@ function Track({ lang, order }: { lang: Lang; order: Order }) {
         <div className="aside">
           {!closed && (
             <>
+              <Telegram lang={lang} order={order} on={order.telegram} />
               <p>{t.saveLink}</p>
               <Copy className="gold" value={null} label={t.copyLink} done={t.copied} />
             </>

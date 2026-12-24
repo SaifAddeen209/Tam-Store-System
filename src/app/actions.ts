@@ -1,10 +1,16 @@
 "use server";
 import { cookies, headers } from "next/headers";
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import * as subs from "@/lib/admin/subs";
 import { authClient, loginEnabled } from "@/lib/auth";
 import { rememberOrder } from "@/lib/device";
 import { isLang, type Lang } from "@/lib/i18n";
 import { hashIp, orderToken, readToken } from "@/lib/links";
+import { flushOutbox, site, tellTeam } from "@/lib/notify";
+import { db } from "@/lib/db";
+import type { Secret } from "@/lib/secrets";
 import { cancelOrder, createOrder, getOrder, type OrderError } from "@/lib/orders";
 
 const asLang = (v: unknown): Lang => (typeof v === "string" && isLang(v) ? v : "ar");
@@ -21,6 +27,7 @@ export async function startOrder(_: { error?: OrderError }, form: FormData): Pro
   if ("error" in made) return made;
   const token = orderToken(made.id);
   await rememberOrder(token);
+  after(() => flushOutbox());
   redirect(`/${lang}/order/${token}`);
 }
 
@@ -51,4 +58,32 @@ export async function signOut(form: FormData) {
   // A shared device must not keep showing the orders of whoever left.
   (await cookies()).delete("tam_orders");
   redirect(`/${lang}/orders`);
+}
+
+/** Opens a renewal order for the subscription behind this order. */
+export async function renewOrder(form: FormData) {
+  const lang = asLang(form.get("lang"));
+  const token = String(form.get("token"));
+  const id = readToken(token);
+  const made = id ? await subs.renew(id) : null;
+  if (!made || "error" in made) redirect(`/${lang}/order/${token}?renew=off`);
+  const next = orderToken(made.id);
+  await rememberOrder(next);
+  redirect(`/${lang}/order/${next}`);
+}
+
+/** The password leaves the server only when the customer asks to see it. */
+export async function showAccount(token: string): Promise<(Secret & { seat: string }) | null> {
+  const id = readToken(String(token));
+  return id ? subs.revealToCustomer(id) : null;
+}
+
+export async function reportBroken(form: FormData) {
+  const id = readToken(String(form.get("token")));
+  const s = id ? await subs.reportProblem(id) : null;
+  if (s) {
+    await tellTeam(db(), ["manager", "activator"], `عميل الطلب T-${s.number} (${s.product}) يقول إن الحساب ${s.label} لا يعمل.\n${site()}/admin/accounts`, `problem:${id}:${Date.now()}`);
+    after(() => flushOutbox());
+  }
+  refresh();
 }

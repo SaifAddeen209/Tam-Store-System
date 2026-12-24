@@ -1,4 +1,6 @@
+import { after } from "next/server";
 import { readToken } from "@/lib/links";
+import { flushOutbox } from "@/lib/notify";
 import { canPay, getOrder, submitReceipt, type OrderError } from "@/lib/orders";
 import { cleanImage, dropReceipt, MAX_UPLOAD, saveReceipt } from "@/lib/receipts";
 import { cleanEmail, cleanPhone, cleanTx, okEmail, okPhone, okTx } from "@/lib/validate";
@@ -46,6 +48,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
       await dropReceipt(storageKey);
       return fail(result.error, 409);
     }
+    after(() => flushOutbox());
     return Response.json({ ok: true });
   } catch (e) {
     await dropReceipt(storageKey).catch(() => {});
