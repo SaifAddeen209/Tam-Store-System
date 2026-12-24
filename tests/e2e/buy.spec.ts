@@ -106,6 +106,6 @@ test("every product with a logo has its picture", async ({ page, request }) => {
   await page.goto("/ar");
   await page.getByRole("button", { name: "كل الاشتراكات", exact: true }).click();
   const pictures = await page.locator(".list .app img").evaluateAll((all) => all.map((i) => i.getAttribute("src")!));
-  expect(pictures.length).toBeGreaterThan(30);
+  expect(pictures.length).toBeGreaterThan(50);
   for (const src of pictures) expect((await request.get(src)).status(), src).toBe(200);
 });
