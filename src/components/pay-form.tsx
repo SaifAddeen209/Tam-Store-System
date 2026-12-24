@@ -5,6 +5,7 @@ import { dropOrder } from "@/app/actions";
 import { dict, type Lang } from "@/lib/i18n";
 import type { OrderError } from "@/lib/orders";
 import { cleanEmail, cleanPhone, cleanTx, okEmail, okPhone, okTx } from "@/lib/validate";
+import { AppIcon } from "./app-icon";
 import { Copy } from "./copy";
 import { useRegion } from "./region";
 
@@ -32,7 +33,7 @@ type Errors = Partial<Record<"file" | "tx" | "phone" | "email", OrderError>>;
 
 export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, needEmail, phone: savedPhone, email: savedEmail, canCancel, canEdit }: {
   lang: Lang; token: string; regions: PayRegion[]; wallets: PayWallet[]; fixedRegion: string | null;
-  summary: { product: string; delivery: string; duration: string }; needEmail: boolean; phone: string; email: string; canCancel: boolean; canEdit: boolean;
+  summary: { id: string; product: string; delivery: string; duration: string }; needEmail: boolean; phone: string; email: string; canCancel: boolean; canEdit: boolean;
 }) {
   const t = dict[lang];
   const router = useRouter();
@@ -134,7 +135,7 @@ export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, n
         <section>
           <h2>{t.step3}</h2>
           <label className="pick file" style={{ marginTop: 14 }}>
-            <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#ffc91e" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V5M7 10l5-5 5 5M5 20h14" /></svg>
+            <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V5M7 10l5-5 5 5M5 20h14" /></svg>
             <span className="grow">
               <strong>{file ? file.name : t.chooseFile}</strong>
               <span className="mute small">{file ? t.changeFile : t.fileHint}</span>
@@ -167,7 +168,7 @@ export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, n
       <aside className="paper stick">
         <h2>{t.yourOrder}</h2>
         <dl style={{ marginTop: 10 }}>
-          <div className="kv"><dt className="mute">{t.plan}</dt><dd><bdi>{summary.product}</bdi></dd></div>
+          <div className="kv"><dt className="mute">{t.plan}</dt><dd className="with"><AppIcon id={summary.id} name={summary.product} size={28} /><bdi>{summary.product}</bdi></dd></div>
           <div className="kv"><dt className="mute">{t.delivery}</dt><dd>{summary.delivery}</dd></div>
           <div className="kv"><dt className="mute">{t.duration}</dt><dd>{summary.duration}</dd></div>
         </dl>

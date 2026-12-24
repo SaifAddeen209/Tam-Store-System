@@ -1,10 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { dict, isLang, langs } from "@/lib/i18n";
+import { themeColors, themeScript } from "@/lib/theme";
 import { fonts } from "../fonts";
 import "../globals.css";
 
-export const viewport: Viewport = { themeColor: "#0a0b0e" };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: themeColors.light },
+    { media: "(prefers-color-scheme: dark)", color: themeColors.dark },
+  ],
+};
 export const generateStaticParams = () => langs.map((lang) => ({ lang }));
 
 export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Promise<Metadata> {
@@ -21,7 +27,8 @@ export default async function Layout({ children, params }: LayoutProps<"/[lang]"
   const { lang } = await params;
   if (!isLang(lang)) notFound();
   return (
-    <html lang={lang} dir={lang === "ar" ? "rtl" : "ltr"} className={fonts}>
+    <html lang={lang} dir={lang === "ar" ? "rtl" : "ltr"} className={fonts} suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body>{children}</body>
     </html>
   );

@@ -90,3 +90,22 @@ test("fits a very small phone", async ({ page }) => {
     await noOverflow(page);
   }
 });
+
+test("day and night follow the device until the customer chooses", async ({ page }) => {
+  const html = page.locator("html");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/ar");
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "تبديل وضع النهار والليل" }).click();
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await page.goto("/ar/p/netflix");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+});
+
+test("every product with a logo has its picture", async ({ page, request }) => {
+  await page.goto("/ar");
+  await page.getByRole("button", { name: "كل الاشتراكات", exact: true }).click();
+  const pictures = await page.locator(".list .app img").evaluateAll((all) => all.map((i) => i.getAttribute("src")!));
+  expect(pictures.length).toBeGreaterThan(30);
+  for (const src of pictures) expect((await request.get(src)).status(), src).toBe(200);
+});

@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { renewOrder, reportBroken } from "@/app/actions";
 import { Account } from "@/components/account";
+import { AppIcon } from "@/components/app-icon";
 import { Header, WhatsApp } from "@/components/chrome";
 import { Copy } from "@/components/copy";
 import { PayForm } from "@/components/pay-form";
@@ -65,7 +66,7 @@ async function Pay({ lang, order }: { lang: Lang; order: Order }) {
   return (
     <PayForm
       lang={lang} token={orderToken(order.id)} regions={regions} wallets={[...wallets]} fixedRegion={order.regionId}
-      summary={{ product: order.product, delivery: order.delivery === "shared" ? t.shared : t.email, duration: order.kind === "replacement" ? t.days(order.termDays / 30) : t.months(order.months) }}
+      summary={{ id: order.productId, product: order.product, delivery: order.delivery === "shared" ? t.shared : t.email, duration: order.kind === "replacement" ? t.days(order.termDays / 30) : t.months(order.months) }}
       needEmail={order.delivery === "email"} phone={order.phone ?? ""} email={order.email ?? ""}
       canCancel={order.status === "awaiting_payment"} canEdit={order.kind === "new"}
     />
@@ -85,8 +86,9 @@ function Delivered({ lang, order, sub, renewOff }: { lang: Lang; order: Order; s
       </div>
       <div className="split">
         <div className="paper">
-          <div className="kv" style={{ paddingBlock: 0 }}>
-            <div>
+          <div className="kv ticket">
+            <AppIcon id={order.productId} name={order.product} />
+            <div className="grow">
               <strong className="display" style={{ display: "block", fontSize: 22 }}><bdi>{order.product}</bdi></strong>
               <span className="mute">{order.delivery === "shared" ? t.kindShared : t.kindEmail}</span>
             </div>
@@ -167,8 +169,9 @@ function Track({ lang, order }: { lang: Lang; order: Order }) {
       </div>
       <div className="split">
         <div className="paper">
-          <div className="kv" style={{ paddingBlock: 0 }}>
-            <div>
+          <div className="kv ticket">
+            <AppIcon id={order.productId} name={order.product} />
+            <div className="grow">
               <strong className="display" style={{ display: "block", fontSize: 22 }}><bdi>{order.product}</bdi></strong>
               <span className="mute">{order.delivery === "shared" ? t.kindShared : t.kindEmail}{t.comma} {t.months(order.months)}</span>
             </div>

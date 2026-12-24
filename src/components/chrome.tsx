@@ -1,13 +1,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import { dict, type Lang } from "@/lib/i18n";
+import { ThemeButton } from "./theme";
 import logo from "../../public/logo.webp";
 
-/** `other` is this page's address in the other language, when it has one. */
-export function Header({ lang, other, browse = true }: { lang: Lang; other?: string; browse?: boolean }) {
+/** `other` is this page's address in the other language, when it has one. `band` joins the header to the coloured hero. */
+export function Header({ lang, other, browse = true, band = false }: { lang: Lang; other?: string; browse?: boolean; band?: boolean }) {
   const t = dict[lang];
   return (
-    <header className="w top">
+    <header className={band ? "band" : undefined}>
+      <div className="w top">
       <Link className="logo" href={`/${lang}`} aria-label={`${t.brand}, ${t.home}`}>
         <Image src={logo} alt="" width={100} loading="eager" />
       </Link>
@@ -19,7 +21,9 @@ export function Header({ lang, other, browse = true }: { lang: Lang; other?: str
             {lang === "ar" ? "English" : "العربية"}
           </Link>
         )}
+        <ThemeButton label={t.theme} />
       </nav>
+      </div>
     </header>
   );
 }

@@ -3,9 +3,10 @@ import Link from "next/link";
 import { useDeferredValue, useState, type ReactNode } from "react";
 import { dict, type Lang } from "@/lib/i18n";
 import { convert, format } from "@/lib/money";
+import { AppIcon } from "./app-icon";
 import { setRegion, useRegion } from "./region";
 
-export type Item = { id: string; name: string; category: string; featured: number | null; from: number | null; kind: "both" | "shared" | "email" | "none" };
+export type Item = { id: string; name: string; category: string; featured: number | null; from: number | null; many: boolean; kind: "both" | "shared" | "email" | "none" };
 export type RegionView = { id: string; name: string; symbol: string; decimals: number; rate: number };
 
 export function CatalogView({ lang, items, categories, regions, art }: {
@@ -30,14 +31,13 @@ export function CatalogView({ lang, items, categories, regions, art }: {
     <main>
       <section className="hero">
         <div className="w">
-          {art}
           <div className="in">
             <h1>{t.heroTitle}</h1>
             <p className="mute lead">{t.heroText}</p>
             <div className="find">
               <div>
                 <label className="label" htmlFor="q">{t.search}</label>
-                <input className="field" id="q" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.searchHint} autoComplete="off" />
+                <input className="field search" id="q" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.searchHint} autoComplete="off" />
               </div>
               {region && (
                 <div>
@@ -49,30 +49,34 @@ export function CatalogView({ lang, items, categories, regions, art }: {
               )}
             </div>
           </div>
+          {art}
         </div>
       </section>
       <div className="w catalog">
       <ol className="steps">
         {t.steps.map((s, i) => <li key={s}><b className="display">{i + 1}</b>{s}</li>)}
       </ol>
+      <div className="shelf">
       <div className="tabs" role="group" aria-label={t.sections}>
-        {[{ id: "picks", name: t.picks }, ...categories].map((c) => (
+        {[{ id: "picks", name: t.picks }, { id: "all", name: t.allPlans }, ...categories].map((c) => (
           <button key={c.id} type="button" aria-pressed={!searching && section === c.id} onClick={() => { setQuery(""); setSection(c.id); }}>{c.name}</button>
         ))}
+      </div>
       </div>
       <section>
         <div className="list-head">
           <h2>{head}</h2>
           <span className="mute" role="status">{t.count(list.length)}</span>
         </div>
-        <div className="list">
+        <div className={!searching && section === "picks" ? "list picks" : "list"}>
           {list.map((i) => (
             <Link key={i.id} className="row" href={`/${lang}/p/${i.id}`}>
-              <span>
+              <AppIcon id={i.id} name={i.name} />
+              <span className="grow">
                 <bdi className="name">{i.name}</bdi>
                 <span className="mute small">{kinds[i.kind]}</span>
               </span>
-              {region && i.from !== null && <span className="price">{format(convert(i.from, region.rate, region.decimals), region.decimals, region.symbol)}</span>}
+              {region && i.from !== null && <span className="price">{i.many && <small className="mute">{t.from}</small>}{format(convert(i.from, region.rate, region.decimals), region.decimals, region.symbol)}</span>}
             </Link>
           ))}
         </div>

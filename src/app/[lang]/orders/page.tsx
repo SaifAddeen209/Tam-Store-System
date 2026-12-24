@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { signInGoogle, signOut } from "@/app/actions";
+import { AppIcon } from "@/components/app-icon";
 import { Footer, Header } from "@/components/chrome";
 import { getUser, loginEnabled } from "@/lib/auth";
 import { deviceTokens } from "@/lib/device";
@@ -46,7 +47,8 @@ async function Orders({ lang, searchParams }: { lang: Lang; searchParams: Props[
         <div>
           {orders.map((o) => (
             <Link key={o.id} className="row" prefetch={false} href={`/${lang}/order/${orderToken(o.id)}`}>
-              <span>
+              <AppIcon id={o.productId} name={o.product} />
+              <span className="grow">
                 <bdi className="name">{o.product}</bdi>
                 <span className="mute small">{t.months(o.months)}{t.comma} <bdi dir="ltr">T-{o.number}</bdi></span>
               </span>

@@ -5,10 +5,11 @@ import type { Option } from "@/lib/catalog";
 import { dict, type Lang } from "@/lib/i18n";
 import { convert, format } from "@/lib/money";
 import type { RegionView } from "./catalog";
+import { AppIcon } from "./app-icon";
 import { useRegion } from "./region";
 
-export function ProductForm({ lang, name, tagline, options, regions }: {
-  lang: Lang; name: string; tagline: string; options: Option[]; regions: RegionView[];
+export function ProductForm({ lang, id, name, tagline, options, regions }: {
+  lang: Lang; id: string; name: string; tagline: string; options: Option[]; regions: RegionView[];
 }) {
   const t = dict[lang];
   const region = useRegion(regions);
@@ -20,9 +21,12 @@ export function ProductForm({ lang, name, tagline, options, regions }: {
   const label = { shared: [t.shared, t.sharedText], email: [t.email, t.emailText] };
 
   const head = (
-    <div>
-      <h1 className="title" style={{ fontSize: 46, lineHeight: 1.2 }}><bdi>{name}</bdi></h1>
-      <p className="mute lead">{tagline}</p>
+    <div className="product">
+      <AppIcon id={id} name={name} size={88} eager />
+      <div>
+        <h1 className="title"><bdi>{name}</bdi></h1>
+        <p className="mute lead">{tagline}</p>
+      </div>
     </div>
   );
   if (!chosen || !region) return <main className="w page stack">{head}<p className="notice">{t.unavailable}</p></main>;
@@ -82,9 +86,11 @@ export function ProductForm({ lang, name, tagline, options, regions }: {
             <div className="kv"><dt className="mute">{t.payFrom}</dt><dd>{region.name}</dd></div>
           </dl>
           <div className="cut" aria-hidden="true" />
+          <div className="buy">
           <div className="kv sum"><span>{t.total}</span><strong className="display">{money(chosen.price)}</strong></div>
-          <button className="btn ink wide" style={{ marginTop: 14 }} disabled={busy}>{busy ? t.working : t.toPay}</button>
+          <button className="btn ink wide" disabled={busy}>{busy ? t.working : t.toPay}</button>
           {state.error && <p className="error" role="alert">{t.errors[state.error]}</p>}
+          </div>
           <p className="mute small" style={{ marginTop: 12, textAlign: "center" }}>{t.cancelHint}</p>
         </aside>
       </main>
