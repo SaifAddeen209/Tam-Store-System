@@ -2,6 +2,7 @@ import Link from "next/link";
 import { activateOrder } from "@/app/admin/actions";
 import { Act } from "@/components/admin/act";
 import { deliveryName, Head, kindName, No, Row, Table, Tag } from "@/components/admin/bits";
+import { AppIcon } from "@/components/app-icon";
 import { requireStaff } from "@/lib/admin/staff";
 import { listAccounts, recentlyDelivered, suggest, toActivate, type Account, type ToActivate } from "@/lib/admin/subs";
 import { addDays, arCount, arDays, showDate, showTime } from "@/lib/dates";
@@ -46,7 +47,7 @@ function Order({ o, accounts }: { o: ToActivate; accounts: Account[] }) {
   return (
     <section className="box det">
       <div>
-        <h2><bdi>{o.product}</bdi>، طلب <No n={o.number} /></h2>
+        <h2 className="who"><AppIcon id={o.productId} name={o.product} size={40} /><span><bdi>{o.product}</bdi>، طلب <No n={o.number} /></span></h2>
         <dl>
           <Row name="النوع">{kindName[o.kind]}، {deliveryName[o.delivery]}</Row>
           <Row name="المدة">{arDays(o.termDays)}</Row>

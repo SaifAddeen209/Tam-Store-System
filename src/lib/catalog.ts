@@ -6,7 +6,10 @@ export type Delivery = "shared" | "email";
 export type Option = { id: number; delivery: Delivery; months: number; price: number };
 export type Product = {
   id: string; name: string; category: string; taglineAr: string | null; taglineEn: string | null;
-  featured: number | null; options: Option[];
+  featured: number | null;
+  /** Paid and delivered orders since the store opened, renewals included. */
+  sold: number;
+  options: Option[];
 };
 export type Region = {
   id: string; nameAr: string; nameEn: string; symbolAr: string; symbolEn: string; decimals: number; rate: number;
@@ -24,6 +27,7 @@ export async function getCatalog(): Promise<Catalog> {
     sql<Product[]>`
       select p.id, p.name, p.category_id as category, p.tagline_ar as "taglineAr", p.tagline_en as "taglineEn",
         p.featured_rank as featured,
+        (select count(*)::int from orders where product_id = p.id and status = 'delivered') as sold,
         coalesce(json_agg(json_build_object('id', o.id, 'delivery', o.delivery, 'months', o.months, 'price', o.price_sar)
           order by o.delivery desc, o.months) filter (where o.id is not null and p.in_stock), '[]') as options
       from products p join categories c on c.id = p.category_id

@@ -8,8 +8,8 @@ import type { RegionView } from "./catalog";
 import { AppIcon } from "./app-icon";
 import { useRegion } from "./region";
 
-export function ProductForm({ lang, id, name, tagline, options, regions }: {
-  lang: Lang; id: string; name: string; tagline: string; options: Option[]; regions: RegionView[];
+export function ProductForm({ lang, id, name, tagline, options, regions, sold }: {
+  lang: Lang; id: string; name: string; tagline: string; options: Option[]; regions: RegionView[]; sold: number;
 }) {
   const t = dict[lang];
   const region = useRegion(regions);
@@ -26,6 +26,7 @@ export function ProductForm({ lang, id, name, tagline, options, regions }: {
       <div>
         <h1 className="title"><bdi>{name}</bdi></h1>
         <p className="mute lead">{tagline}</p>
+        {sold > 0 && <p className="sold">{t.sold(sold)}</p>}
       </div>
     </div>
   );

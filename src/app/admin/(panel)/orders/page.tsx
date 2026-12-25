@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Head, No, statusName, Table, Tag } from "@/components/admin/bits";
+import { AppIcon } from "@/components/app-icon";
 import { findOrders } from "@/lib/admin/manage";
 import { requireStaff } from "@/lib/admin/staff";
 import { showTime } from "@/lib/dates";
@@ -25,7 +26,7 @@ export default async function Orders({ searchParams }: PageProps<"/admin/orders"
             {list.map((o) => (
               <tr key={o.id}>
                 <th scope="row"><Link href={`/admin/orders/${o.number}`} prefetch={false}><No n={o.number} /></Link></th>
-                <td><bdi>{o.product}</bdi></td>
+                <td><span className="who"><AppIcon id={o.productId} name={o.product} size={32} /><bdi>{o.product}</bdi></span></td>
                 <td className="opt"><bdi dir="ltr">{o.phone}</bdi></td>
                 <td className="opt">{showTime(o.at)}</td>
                 <td><Tag tone={statusName[o.status][1]}>{statusName[o.status][0]}</Tag></td>

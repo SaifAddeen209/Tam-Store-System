@@ -112,20 +112,20 @@ export async function saveWallet(by: Staff, id: number | null, w: Omit<AdminWall
   });
 }
 
-// ---- Orders, reports and the log ----
+// ---- Orders and the log ----
 
-export type FoundOrder = { id: string; number: number; product: string; status: string; phone: string | null; at: Date; kind: string };
-export async function findOrders(query: string): Promise<FoundOrder[]> {
+export type FoundOrder = { id: string; number: number; productId: string; product: string; status: string; phone: string | null; at: Date; kind: string };
+export async function findOrders(query: string, limit = 50): Promise<FoundOrder[]> {
   const q = query.trim();
   const digits = q.replace(/\D/g, "").slice(0, 15);
   const number = /^(t-?)?\d{4,9}$/i.test(q) ? Number(digits) : null;
   const like = `%${q.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`;
   return db()<FoundOrder[]>`
-    select id, number::int, product_name as product, kind, customer_phone as phone, created_at as at,
+    select id, number::int, product_id as "productId", product_name as product, kind, customer_phone as phone, created_at as at,
       case when status = 'awaiting_payment' and expires_at <= now() then 'expired' else status::text end as status
     from orders where ${q} = '' or number = ${number} or (${digits.length >= 6} and customer_phone like ${`%${digits}%`}) or customer_email like ${like}
       or id in (select order_id from receipts where ${q.length >= 5} and tx_number = ${q.toUpperCase().replace(/[^A-Z0-9]/g, "")})
-    order by created_at desc limit 50`;
+    order by created_at desc limit ${limit}`;
 }
 export async function orderIdByNumber(number: number) {
   const [o] = await db()<{ id: string }[]>`select id from orders where number = ${number}`;
@@ -135,26 +135,6 @@ export const orderHistory = (id: string) => db()<{ type: string; who: string | n
   select e.type, s.name as who, e.data, e.at from order_events e left join staff s on e.actor = 'staff:' || s.id where e.order_id = ${id} order by e.id`;
 export const orderReceipts = (id: string) => db()<{ id: number; tx: string; at: Date }[]>`
   select id::int, tx_number as tx, submitted_at as at from receipts where order_id = ${id} order by id desc`;
-
-export async function report(days: number) {
-  const sql = db();
-  const since = sql`(date_trunc('day', now() at time zone 'Asia/Riyadh') - ${`${days - 1} days`}::interval) at time zone 'Asia/Riyadh'`;
-  const [[sum], products, [speed]] = await Promise.all([
-    sql<{ orders: number; sar: number; renewals: number; cancelled: number }[]>`
-      select count(*) filter (where status = 'delivered')::int as orders, coalesce(sum(price_sar) filter (where status = 'delivered'), 0)::float8 as sar,
-        count(*) filter (where status = 'delivered' and kind = 'renewal')::int as renewals,
-        count(*) filter (where status in ('cancelled', 'expired') or (status = 'awaiting_payment' and expires_at <= now()))::int as cancelled
-      from orders where updated_at >= ${since}`,
-    sql<{ product: string; orders: number; sar: number }[]>`
-      select product_name as product, count(*)::int as orders, sum(price_sar)::float8 as sar from orders
-      where status = 'delivered' and updated_at >= ${since} group by 1 order by 3 desc limit 10`,
-    sql<{ middle: number | null; late: number }[]>`
-      select percentile_cont(0.5) within group (order by m)::float8 as middle, count(*) filter (where m > 30)::int as late from (
-        select extract(epoch from o.updated_at - (select max(submitted_at) from receipts where order_id = o.id)) / 60 as m
-        from orders o where o.status = 'delivered' and o.updated_at >= ${since}) t`,
-  ]);
-  return { ...sum, products: [...products], ...speed };
-}
 
 export const auditLog = (before: number | null) => db()<{ id: number; who: string | null; action: string; target: string | null; at: Date }[]>`
   select l.id::int, s.name as who, l.action, l.target, l.at from audit_log l left join staff s on s.id = l.staff_id

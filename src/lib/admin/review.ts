@@ -8,7 +8,7 @@ import { Refusal, Warning } from "./result";
 import { log, type Staff } from "./staff";
 
 export type PendingReceipt = {
-  receiptId: number; orderId: string; number: number; product: string; delivery: string; months: number; kind: string; phone: string;
+  receiptId: number; orderId: string; number: number; productId: string; product: string; delivery: string; months: number; kind: string; phone: string;
   tx: string; wallet: string; walletNumber: string; region: string; due: string; received: string | null; at: Date; minutes: number;
   duplicates: number[]; symbol: string;
 };
@@ -21,7 +21,7 @@ const latest = (sql: ReturnType<typeof db>) => sql`
 export async function pendingReceipts(): Promise<PendingReceipt[]> {
   const sql = db();
   const rows = await sql<(Omit<PendingReceipt, "region" | "due" | "received" | "symbol"> & { rates: Region[]; regionId: string; amount: number; got: number | null })[]>`
-    select r.id::int as "receiptId", o.id as "orderId", o.number::int, o.product_name as product, o.delivery, o.months, o.kind,
+    select r.id::int as "receiptId", o.id as "orderId", o.number::int, o.product_id as "productId", o.product_name as product, o.delivery, o.months, o.kind,
       o.customer_phone as phone, r.tx_number as tx, w.name as wallet, w.account_number as "walletNumber", o.rates, r.region_id as "regionId",
       r.amount::float8, o.amount_received::float8 as got, r.submitted_at as at,
       floor(extract(epoch from now() - r.submitted_at) / 60)::int as minutes,

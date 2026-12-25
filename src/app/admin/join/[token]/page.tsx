@@ -9,7 +9,7 @@ type Props = { params: Promise<{ token: string }> };
 export default function Join({ params }: Props) {
   return (
     <main className="entry">
-      <div className="mark"><Logo width={110} /></div>
+      <Logo />
       <Suspense fallback={<p role="status">نحمّل الصفحة</p>}><Body params={params} /></Suspense>
     </main>
   );

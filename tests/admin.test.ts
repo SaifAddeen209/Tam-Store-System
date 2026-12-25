@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { savePrice, saveRates, undoRates } from "@/lib/admin/manage";
 import { decide, pendingReceipts, undoReview } from "@/lib/admin/review";
 import { acceptInvite, addStaff, login, staffByToken, updateStaff, type Staff } from "@/lib/admin/staff";
+import { parts, periods, productSales, series, service, summary } from "@/lib/admin/stats";
 import * as subs from "@/lib/admin/subs";
 import { DAY } from "@/lib/dates";
 import { db } from "@/lib/db";
@@ -310,4 +311,36 @@ it("refuses a secret that was changed", () => {
   const s = seal({ a: "سر" });
   expect(unseal(s)).toEqual({ a: "سر" });
   expect(() => unseal(s.slice(0, -4) + "AAAA")).toThrow();
+});
+
+describe("statistics", () => {
+  it("counts only delivered orders, in the period they were delivered", async () => {
+    const free = await productSales(7);
+    expect(free.find((p) => p.id === "chatgpt")).toMatchObject({ orders: 0, sar: 0, total: 0, running: 0 });
+
+    const today = await paid(emailOption), old = await paid(emailOption), waiting = await paid(emailOption);
+    for (const id of [today, old]) {
+      await decide(boss, (await pendingReceipts()).find((r) => r.orderId === id)!.receiptId, { kind: "accept", confirmed: true });
+      await subs.activate(boss, id, { accountId: null, seatNote: "" });
+    }
+    await sql`update orders set updated_at = now() - interval '9 days' where id = ${old}`;
+    const [{ price }] = await sql`select price_sar::float8 as price from orders where id = ${waiting}`;
+
+    expect((await productSales(7)).find((p) => p.id === "chatgpt")).toMatchObject({ orders: 1, sar: price, total: 2, running: 2 });
+    expect(await summary(7)).toMatchObject({ now: { orders: 1, sar: price, renewals: 0, customers: 1 }, before: { orders: 1, sar: price } });
+    expect((await parts(30)).deliveries).toEqual([{ id: "email", name: "email", orders: 2, sar: price * 2 }]);
+    expect(await service(7)).toMatchObject({ n: 1, late: 0, lost: 0 });
+  });
+
+  it("keeps every step of the period, and puts today last", async () => {
+    const o = await paid(emailOption);
+    await decide(boss, (await pendingReceipts())[0].receiptId, { kind: "accept", confirmed: true });
+    await subs.activate(boss, o, { accountId: null, seatNote: "" });
+    for (const p of periods) {
+      const points = await series(p);
+      expect(points).toHaveLength(p.step ? p.days / p.step : 24);
+      expect(points.reduce((n, x) => n + x.orders, 0)).toBe(1);
+      if (p.step) expect(points.at(-1)!.orders).toBe(1);
+    }
+  });
 });

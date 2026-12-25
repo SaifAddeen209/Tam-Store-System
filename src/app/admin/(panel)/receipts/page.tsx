@@ -2,6 +2,7 @@ import Link from "next/link";
 import { acceptReceipt, rejectReceipt, shortReceipt } from "@/app/admin/actions";
 import { Act } from "@/components/admin/act";
 import { Head, kindName, No, Row, Tag } from "@/components/admin/bits";
+import { AppIcon } from "@/components/app-icon";
 import { pendingReceipts } from "@/lib/admin/review";
 import { requireStaff } from "@/lib/admin/staff";
 import { arCount } from "@/lib/dates";
@@ -37,7 +38,7 @@ export default async function Receipts({ searchParams }: PageProps<"/admin/recei
               <img src={`/api/admin/receipts/${now.receiptId}`} alt={`صورة سند الطلب T-${now.number}. افتحها بالحجم الكامل`} />
             </a>
             <div className="stack-s">
-              <h2 style={{ fontSize: 23 }}><bdi>{now.product}</bdi>، طلب <No n={now.number} /></h2>
+              <h2 className="who" style={{ fontSize: 21 }}><AppIcon id={now.productId} name={now.product} size={44} /><span><bdi>{now.product}</bdi>، طلب <No n={now.number} /></span></h2>
               {now.duplicates.length > 0
                 ? <p className="note r" style={{ margin: 0 }}>رقم العملية مستخدم في {now.duplicates.map((n, i) => <span key={n}>{i > 0 && "، "}<Link href={`/admin/orders/${n}`}><No n={n} /></Link></span>)}.</p>
                 : <p className="note g" style={{ margin: 0 }}>رقم العملية جديد. طابق المبلغ مع محفظتك.</p>}

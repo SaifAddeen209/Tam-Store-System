@@ -58,6 +58,9 @@ test("a sale goes from receipt to delivery, a move and a renewal", async ({ page
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/admin\/login$/);
   await enter(page, "manager", "المدير");
+  await expect(page).toHaveURL(/\/admin\/overview$/);
+  await noOverflow(page);
+  await page.getByRole("link", { name: /سندات للمراجعة/ }).click();
   await expect(page).toHaveURL(/\/admin\/receipts$/);
   await noOverflow(page);
   await expect.poll(() => page.locator(".receipt img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
@@ -115,12 +118,22 @@ test("a sale goes from receipt to delivery, a move and a renewal", async ({ page
   await expect(customer.getByRole("heading", { name: "حوّل المبلغ وأرسل السند" })).toBeVisible();
   await pay(customer);
 
-  for (const [path, title] of [["renewals", "التجديد"], ["orders", "الطلبات"], ["products", "المنتجات والأسعار"], ["products/chatgpt", "ChatGPT"], ["wallets", "المحافظ وأسعار الصرف"], ["reports", "التقارير"], ["staff", "الموظفون"], ["log", "سجل العمليات"]]) {
+  for (const [path, title] of [["renewals", "التجديد"], ["orders", "الطلبات"], ["products", "المنتجات والأسعار"], ["products/chatgpt", "ChatGPT"], ["wallets", "المحافظ وأسعار الصرف"], ["reports", "الإحصائيات"], ["overview", "الرئيسية"], ["staff", "الموظفون"], ["log", "سجل العمليات"]]) {
     await page.goto(`/admin/${path}`);
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await noOverflow(page);
     await shot(page, path.replace("/", "-"));
   }
+
+  // The delivered sale is in today's numbers, and the chart reads out one hour at a time.
+  await page.goto("/admin/reports?d=1");
+  await expect(page.getByRole("row", { name: /ChatGPT/ }).first()).toBeVisible();
+  const chart = page.getByRole("group", { name: /مبيعات اليوم بالساعة/ });
+  await chart.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByText(/^الساعة /).first()).toBeVisible();
+  await page.getByRole("button", { name: "الاشتراكات" }).click();
+  await expect(page.locator(".read strong")).not.toContainText("ر.س");
   expect(problems).toEqual([]);
 });
 

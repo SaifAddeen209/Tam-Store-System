@@ -46,7 +46,7 @@ async function Body(props: Props) {
   return (
     <>
       <Header lang={lang} other={`/${lang === "ar" ? "en" : "ar"}/p/${slug}`} />
-      <ProductForm lang={lang} id={slug} name={product.name} tagline={tagline} options={product.options} regions={regions} />
+      <ProductForm lang={lang} id={slug} name={product.name} tagline={tagline} options={product.options} sold={product.sold} regions={regions} />
       <Footer lang={lang} />
     </>
   );

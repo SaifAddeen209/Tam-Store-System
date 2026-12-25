@@ -3,6 +3,7 @@ import { saveProduct } from "@/app/admin/actions";
 import { Act } from "@/components/admin/act";
 import { Head, Table, Tag } from "@/components/admin/bits";
 import { ProductFields } from "@/components/admin/product-fields";
+import { AppIcon } from "@/components/app-icon";
 import { listCategories, listProducts } from "@/lib/admin/manage";
 import { requireStaff } from "@/lib/admin/staff";
 import { format } from "@/lib/money";
@@ -21,9 +22,9 @@ export default async function Products() {
         <Table cols={["المنتج", { name: "القسم", opt: true }, "يبدأ من", "الحالة"]}>
           {products.map((p) => (
             <tr key={p.id}>
-              <th scope="row"><Link href={`/admin/products/${p.id}`} prefetch={false}><bdi>{p.name}</bdi></Link></th>
+              <th scope="row"><Link className="who" href={`/admin/products/${p.id}`} prefetch={false}><AppIcon id={p.id} name={p.name} size={36} /><bdi>{p.name}</bdi></Link></th>
               <td className="opt">{p.category}</td>
-              <td>{p.options.length ? format(Math.min(...p.options.map((o) => o.price)), 2, "ر.س") : "بلا سعر"}</td>
+              <td className="nw">{p.options.length ? format(Math.min(...p.options.map((o) => o.price)), 2, "ر.س") : "بلا سعر"}</td>
               <td>{!p.active ? <Tag>مخفي</Tag> : !p.inStock ? <Tag tone="y">غير متوفر</Tag> : p.options.length ? <Tag tone="g">معروض</Tag> : <Tag tone="y">بلا سعر</Tag>}</td>
             </tr>
           ))}

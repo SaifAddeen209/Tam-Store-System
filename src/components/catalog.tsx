@@ -6,11 +6,11 @@ import { convert, format } from "@/lib/money";
 import { AppIcon } from "./app-icon";
 import { setRegion, useRegion } from "./region";
 
-export type Item = { id: string; name: string; category: string; featured: number | null; from: number | null; many: boolean; kind: "both" | "shared" | "email" | "none" };
+export type Item = { id: string; name: string; category: string; featured: number | null; sold: number; from: number | null; many: boolean; kind: "both" | "shared" | "email" | "none" };
 export type RegionView = { id: string; name: string; symbol: string; decimals: number; rate: number };
 
-export function CatalogView({ lang, items, categories, regions, art }: {
-  lang: Lang; art: ReactNode; items: Item[]; categories: { id: string; name: string }[]; regions: RegionView[];
+export function CatalogView({ lang, items, categories, regions, art, after }: {
+  lang: Lang; art: ReactNode; after: ReactNode; items: Item[]; categories: { id: string; name: string }[]; regions: RegionView[];
 }) {
   const t = dict[lang];
   const region = useRegion(regions);
@@ -29,9 +29,9 @@ export function CatalogView({ lang, items, categories, regions, art }: {
 
   return (
     <main>
-      <section className="hero">
-        <div className="w">
-          <div className="in">
+      <section className="w">
+        <div className="hero">
+          <div>
             <h1>{t.heroTitle}</h1>
             <p className="mute lead">{t.heroText}</p>
             <div className="find">
@@ -53,9 +53,6 @@ export function CatalogView({ lang, items, categories, regions, art }: {
         </div>
       </section>
       <div className="w catalog">
-      <ol className="steps">
-        {t.steps.map((s, i) => <li key={s}><b className="display">{i + 1}</b>{s}</li>)}
-      </ol>
       <div className="shelf">
       <div className="tabs" role="group" aria-label={t.sections}>
         {[{ id: "picks", name: t.picks }, { id: "all", name: t.allPlans }, ...categories].map((c) => (
@@ -68,15 +65,16 @@ export function CatalogView({ lang, items, categories, regions, art }: {
           <h2>{head}</h2>
           <span className="mute" role="status">{t.count(list.length)}</span>
         </div>
-        <div className={!searching && section === "picks" ? "list picks" : "list"}>
+        <div className="cards">
           {list.map((i) => (
-            <Link key={i.id} className="row" href={`/${lang}/p/${i.id}`}>
+            <Link key={i.id} className="card" href={`/${lang}/p/${i.id}`}>
               <AppIcon id={i.id} name={i.name} />
-              <span className="grow">
+              <span className="who">
                 <bdi className="name">{i.name}</bdi>
                 <span className="mute small">{kinds[i.kind]}</span>
               </span>
-              {region && i.from !== null && <span className="price">{i.many && <small className="mute">{t.from}</small>}{format(convert(i.from, region.rate, region.decimals), region.decimals, region.symbol)}</span>}
+              {i.sold > 0 && <span className="sold">{t.sold(i.sold)}</span>}
+              {region && i.from !== null && <span className="price">{i.many && <small className="mute">{t.from} </small>}{format(convert(i.from, region.rate, region.decimals), region.decimals, region.symbol)}</span>}
             </Link>
           ))}
         </div>
@@ -90,6 +88,7 @@ export function CatalogView({ lang, items, categories, regions, art }: {
           <button type="button" className="btn line" style={{ marginTop: 24 }} onClick={all}>{t.showAll(items.length)}</button>
         )}
       </section>
+      {after}
       </div>
     </main>
   );

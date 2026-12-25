@@ -1,43 +1,56 @@
 import Link from "next/link";
-import { Head, Row, Table } from "@/components/admin/bits";
-import { report } from "@/lib/admin/manage";
+import { deliveryName, Head, kindName, Row, Seats, Table } from "@/components/admin/bits";
+import { Bars, Periods, riyals, Sales } from "@/components/admin/figures";
+import { AppIcon } from "@/components/app-icon";
+import { parts, periodOf, productSales, service, standing, type Part, type ProductSales } from "@/lib/admin/stats";
 import { requireStaff } from "@/lib/admin/staff";
-import { format } from "@/lib/money";
 
-export const metadata = { title: "التقارير" };
-const periods = [[1, "اليوم"], [7, "7 أيام"], [30, "30 يومًا"]] as const;
+export const metadata = { title: "الإحصائيات" };
+const share = (rows: Part[], names: Record<string, string> = {}) => {
+  const all = rows.reduce((n, r) => n + r.orders, 0);
+  return rows.map((r) => ({ id: r.id, name: names[r.id] ?? r.name, value: r.orders, text: `${r.orders} (${Math.round((r.orders / all) * 100)}%)` }));
+};
 
 export default async function Reports({ searchParams }: PageProps<"/admin/reports">) {
   await requireStaff("manager");
-  const { d } = await searchParams;
-  const days = periods.find(([n]) => String(n) === d)?.[0] ?? 7;
-  const r = await report(days);
+  const period = periodOf((await searchParams).d);
+  const [products, split, speed, now] = await Promise.all([productSales(period.days), parts(period.days), service(period.days), standing()]);
+  const sold = products.filter((p) => p.orders > 0), rest = sold.slice(12), quiet = products.filter((p) => !p.orders);
+  const none = <p className="mute">لا توجد مبيعات في هذه المدة.</p>;
+  const rows = (list: ProductSales[]) => (
+    <Table cols={["المنتج", "بيع في المدة", { name: "المبيعات", opt: true }, "منذ البداية", { name: "يعمل الآن", opt: true }]}>
+      {list.map((p) => (
+        <tr key={p.id}>
+          <th scope="row"><Link className="who" href={`/admin/products/${p.id}`} prefetch={false}><AppIcon id={p.id} name={p.name} size={32} /><bdi>{p.name}</bdi></Link></th>
+          <td>{p.orders}</td><td className="opt">{riyals(p.sar)}</td><td>{p.total}</td><td className="opt">{p.running}</td>
+        </tr>
+      ))}
+    </Table>
+  );
   return (
     <>
-      <Head title="التقارير" text="المبالغ بالريال السعودي، بأسعار بيعك وقبل أي تكلفة.">
-        <div className="acts">{periods.map(([n, name]) => <Link key={n} className={`btn ${n === days ? "ink" : "line"}`} aria-current={n === days ? "page" : undefined} prefetch={false} href={`/admin/reports?d=${n}`}>{name}</Link>)}</div>
-      </Head>
-      <div className="two a">
-        <section className="box">
-          <h2>الأكثر مبيعًا</h2>
-          {!r.products.length ? <p className="mute">لا توجد مبيعات في هذه المدة.</p> : (
-            <Table cols={["المنتج", "الطلبات", "المبيعات"]}>
-              {r.products.map((p) => <tr key={p.product}><th scope="row"><bdi>{p.product}</bdi></th><td>{p.orders}</td><td>{format(p.sar, 2, "ر.س")}</td></tr>)}
-            </Table>
-          )}
-        </section>
-        <section className="box">
-          <h2>الملخص</h2>
-          <dl>
-            <Row name="المبيعات">{format(r.sar, 2, "ر.س")}</Row>
-            <Row name="طلبات سُلّمت">{r.orders}</Row>
-            <Row name="منها تجديد">{r.renewals}</Row>
-            <Row name="أُلغيت أو انتهت دون دفع">{r.cancelled}</Row>
-            <Row name="الوقت المعتاد من السند إلى التسليم">{r.middle === null ? "لا يوجد" : `${Math.round(r.middle)} د`}</Row>
-            <Row name="تأخرت عن 30 دقيقة">{r.late}</Row>
-          </dl>
-        </section>
+      <Head title="الإحصائيات" text="المبالغ بالريال السعودي، بأسعار بيعك وقبل أي تكلفة."><Periods path="/admin/reports" now={period} /></Head>
+      <Sales period={period} />
+      <section className="box">
+        <h2>كم بعت من كل منتج؟</h2>
+        {sold.length ? rows(sold.slice(0, 12)) : none}
+        {rest.length > 0 && <details><summary>بقية ما بيع في هذه المدة، وعدده {rest.length}</summary>{rows(rest)}</details>}
+        {quiet.length > 0 && <details><summary>منتجات بلا مبيعات في هذه المدة، وعددها {quiet.length}</summary>{rows(quiet)}</details>}
+      </section>
+      <div className="three">
+        <section className="box"><h2>من أين يدفعون؟</h2>{split.regions.length ? <Bars rows={share(split.regions)} /> : none}</section>
+        <section className="box"><h2>جديد أم تجديد؟</h2>{split.kinds.length ? <Bars rows={share(split.kinds, kindName)} /> : none}</section>
+        <section className="box"><h2>طريقة الاستلام</h2>{split.deliveries.length ? <Bars rows={share(split.deliveries, deliveryName)} /> : none}</section>
       </div>
+      <section className="box">
+        <h2>سرعة الخدمة</h2>
+        <dl>
+          <Row name="الوقت المعتاد من السند إلى التسليم">{speed.middle === null ? "لا يوجد" : `${Math.round(speed.middle)} د`}</Row>
+          <Row name="تأخرت عن 30 دقيقة">{speed.n ? `${speed.late} من ${speed.n}` : 0}</Row>
+          <Row name="طلبات أُلغيت أو انتهت دون دفع">{speed.lost}</Row>
+          <Row name="المقاعد المستخدمة في الحسابات المشتركة"><Seats used={now.used} seats={now.seats} /></Row>
+        </dl>
+      </section>
     </>
   );
 }

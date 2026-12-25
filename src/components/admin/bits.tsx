@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { daysUntil, inDays } from "@/lib/dates";
 import logo from "../../../public/logo.webp";
 
-export const Logo = ({ width = 84 }: { width?: number }) => <Image src={logo} alt="تم، لوحة الإدارة" width={width} loading="eager" />;
+export const Logo = () => <Image className="logo" src={logo} alt="تم، لوحة الإدارة" width={110} loading="eager" />;
 
 export const Head = ({ title, text, children }: { title: string; text?: string; children?: ReactNode }) => (
   <div className="head">
@@ -13,7 +13,7 @@ export const Head = ({ title, text, children }: { title: string; text?: string; 
 );
 export const Tag = ({ tone = "", children }: { tone?: "" | "g" | "r" | "y"; children: ReactNode }) => <span className={`tag ${tone}`}>{children}</span>;
 export const Row = ({ name, children }: { name: string; children: ReactNode }) => <div className="kv"><dt className="mute">{name}</dt><dd>{children}</dd></div>;
-export const No = ({ n }: { n: number }) => <bdi dir="ltr">T-{n}</bdi>;
+export const No = ({ n }: { n: number }) => <bdi dir="ltr" style={{ whiteSpace: "nowrap" }}>T-{n}</bdi>;
 export const Ends = ({ at }: { at: Date }) => {
   const d = daysUntil(at);
   return <Tag tone={at <= new Date() || d === 0 ? "r" : d === 1 ? "y" : ""}>{inDays(d)}</Tag>;

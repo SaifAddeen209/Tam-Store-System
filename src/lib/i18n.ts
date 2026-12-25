@@ -5,6 +5,10 @@ export const isLang = (v: string): v is Lang => (langs as readonly string[]).inc
 const arMonths = (n: number) =>
   n === 1 ? "شهر" : n === 2 ? "شهران" : n <= 10 ? `${n} أشهر` : `${n} شهرًا`;
 
+/** "مرة" follows the number, as Arabic counts. */
+const arTimes = (n: number) =>
+  n === 1 ? "مرة واحدة" : n === 2 ? "مرتين" : `${n.toLocaleString("en-US")} ${n % 100 >= 3 && n % 100 <= 10 ? "مرات" : "مرة"}`;
+
 const ar = {
   brand: "متجر تم",
   comma: "،",
@@ -20,6 +24,14 @@ const ar = {
   searchHint: "مثل: ChatGPT",
   payFrom: "أدفع من",
   steps: ["اختر الاشتراك والمدة", "حوّل من محفظتك وارفع السند", "نفعّله خلال 10 إلى 30 دقيقة"],
+  howTitle: "كيف تشتري؟",
+  sold: (n: number) => `بيع ${arTimes(n)}`,
+  soldAll: "اشتراك بعناه",
+  toolCount: "خدمة رقمية",
+  support: "ردّ على واتساب",
+  statsTitle: "أرقام المتجر",
+  bestTitle: "الأكثر مبيعًا",
+  bestText: "عدد الاشتراكات التي بعناها من كل خدمة.",
   sections: "الأقسام",
   picks: "المختارة",
   startHere: "ابدأ من هنا",
@@ -182,6 +194,14 @@ const en: typeof ar = {
   searchHint: "e.g. ChatGPT",
   payFrom: "I pay from",
   steps: ["Choose a plan and length", "Pay by wallet, upload the receipt", "We activate it in 10 to 30 minutes"],
+  howTitle: "How to buy",
+  sold: (n) => `${n.toLocaleString("en-US")} sold`,
+  soldAll: "subscriptions sold",
+  toolCount: "digital services",
+  support: "WhatsApp support",
+  statsTitle: "Store numbers",
+  bestTitle: "Best sellers",
+  bestText: "How many subscriptions we have sold of each service.",
   sections: "Sections",
   picks: "Picks",
   startHere: "Start here",
