@@ -7,7 +7,7 @@ import * as subs from "@/lib/admin/subs";
 import { DAY } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { chatToken, readChatToken, readToken } from "@/lib/links";
-import { flushOutbox, readTelegram, runMinute } from "@/lib/notify";
+import { connectBot, flushOutbox, readTelegram, runMinute } from "@/lib/notify";
 import { amountDue, createOrder, getOrder, submitReceipt } from "@/lib/orders";
 import { seal, unseal } from "@/lib/secrets";
 
@@ -259,6 +259,17 @@ describe("notifications", () => {
     await flushOutbox();
     expect(calls.filter((c) => c.text.includes("اشتراكك جاهز"))).toHaveLength(1);
     expect(JSON.stringify(calls)).not.toContain("pw-A");
+  });
+  it("points the bot at the store, and says why it could not", async () => {
+    vi.stubEnv("TELEGRAM_WEBHOOK_SECRET", "hook");
+    const calls = telegram();
+    expect(await connectBot()).toBeNull();
+    expect(JSON.stringify(calls)).toContain("/api/telegram");
+    telegram(401);
+    expect(await connectBot()).toContain("غير صحيح");
+    vi.stubEnv("TELEGRAM_BOT_TOKEN", "");
+    expect(await connectBot()).toContain("أضف مفتاح البوت");
+    vi.unstubAllEnvs();
   });
   it("forgets a chat that blocked the bot, and retries when Telegram fails", async () => {
     telegram(500);

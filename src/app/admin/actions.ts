@@ -11,7 +11,7 @@ import type { Role, Staff } from "@/lib/admin/staff";
 import * as subs from "@/lib/admin/subs";
 import { arCount } from "@/lib/dates";
 import { hashIp } from "@/lib/links";
-import { flushOutbox, whatsappUrl } from "@/lib/notify";
+import { connectBot, flushOutbox, whatsappUrl } from "@/lib/notify";
 import type { Secret } from "@/lib/secrets";
 import { cleanEmail, latin, okEmail } from "@/lib/validate";
 
@@ -244,6 +244,11 @@ export const createStaff = async (f: FormData) => act(["manager"], async (s) => 
   if (!name || !okEmail(email)) throw new Refusal("اكتب الاسم وبريدًا صحيحًا.");
   const path = await people.addStaff(s, { name, email, role: role(f) });
   return { ok: `أضفت ${name}. انسخ رابط الدخول وأرسله إليه، ويعمل مرة واحدة خلال 48 ساعة.`, link: { href: inviteLink(path), label: "copy" } };
+});
+export const linkBot = async () => act(["manager"], async () => {
+  const problem = await connectBot();
+  if (problem) throw new Refusal(problem);
+  return { ok: "ارتبط البوت بالمتجر. فعّل الآن تنبيهاتك." };
 });
 export const editStaff = async (f: FormData) => act(["manager"], async (s) => {
   await people.updateStaff(s, id(f), { role: role(f), active: f.get("active") === "1" });

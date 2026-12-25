@@ -62,6 +62,19 @@ const api = (method: string, body: object) =>
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(6000), cache: "no-store",
   });
 
+/** Points the bot at this store, so that its messages arrive here. Safe to repeat. Returns what went wrong, or null. */
+export async function connectBot(): Promise<string | null> {
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  if (!process.env.TELEGRAM_BOT_TOKEN || !secret) return "أضف مفتاح البوت إلى إعدادات الاستضافة أولًا.";
+  try {
+    const res = await api("setWebhook", { url: `${site()}/api/telegram`, secret_token: secret, allowed_updates: ["message"] });
+    if (res.ok) return null;
+    return res.status === 401 || res.status === 404 ? "مفتاح البوت غير صحيح. انسخه من BotFather مرة أخرى." : "رفض تيليجرام الربط. تأكد من عنوان المتجر ثم أعد المحاولة.";
+  } catch {
+    return "لم يصلنا رد من تيليجرام. أعد المحاولة بعد قليل.";
+  }
+}
+
 /** Sends what is due. Each message is leased first, so two runs never send it twice at once. */
 export async function flushOutbox(rounds = 3): Promise<number> {
   if (!process.env.TELEGRAM_BOT_TOKEN) return 0;

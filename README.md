@@ -42,12 +42,7 @@ The panel is at `/admin`, in Arabic. Its logic lives in `src/lib/admin`, and eve
 
 Messages wait in the `outbox` table and `/api/cron` sends them. Call it every minute with the header `Authorization: Bearer <CRON_SECRET>`, for example from Supabase Cron. Without it, reminders and late alerts do not go out.
 
-After setting the Telegram variables, point the bot at the store once:
-
-```bash
-curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
-  -d "url=https://YOUR-DOMAIN/api/telegram" -d "secret_token=$TELEGRAM_WEBHOOK_SECRET"
-```
+After setting the Telegram variables, open الموظفون in the panel as a manager and press «ربط البوت بالمتجر» once. Press it again if the store's address changes. The bot can only reach the store at a public address.
 
 ## Good to know
 

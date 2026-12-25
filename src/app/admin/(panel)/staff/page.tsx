@@ -1,4 +1,4 @@
-import { createStaff, editStaff, resetStaff } from "@/app/admin/actions";
+import { createStaff, editStaff, linkBot, resetStaff } from "@/app/admin/actions";
 import { Act } from "@/components/admin/act";
 import { Head, Tag } from "@/components/admin/bits";
 import { listStaff, requireStaff, roleNames, type Role } from "@/lib/admin/staff";
@@ -30,6 +30,7 @@ export default async function People() {
           <>
             <p>{mine?.telegram ? "التنبيهات تعمل. لإيقافها أرسل /stop إلى البوت." : "افتح البوت واضغط «ابدأ» مرة واحدة، وتصلك تنبيهات دورك."}</p>
             <div><a className={`btn ${mine?.telegram ? "line" : "gold"}`} target="_blank" rel="noreferrer" href={`https://t.me/${bot}?start=${chatToken("s", me.id)}`}>{mine?.telegram ? "ربط جهاز آخر" : "تفعيل التنبيهات"}</a></div>
+            {me.role === "manager" && <Act action={linkBot} label="ربط البوت بالمتجر"><p className="mute">مرة واحدة عند إضافة البوت، أو بعد تغيير عنوان المتجر.</p></Act>}
           </>
         )}
       </section>
