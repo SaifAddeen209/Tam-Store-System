@@ -7,8 +7,10 @@ import { Suspense } from "react";
 import { renewOrder, reportBroken } from "@/app/actions";
 import { Account } from "@/components/account";
 import { AppIcon } from "@/components/app-icon";
+import { BottomNav } from "@/components/bottom-nav";
 import { Header, WhatsApp } from "@/components/chrome";
 import { Copy } from "@/components/copy";
+import { Icon } from "@/components/icons";
 import { PayForm } from "@/components/pay-form";
 import { Refresh } from "@/components/refresh";
 import { getSubscription, type Subscription } from "@/lib/admin/subs";
@@ -29,10 +31,11 @@ export default async function OrderPage({ params, searchParams }: Props) {
   if (!lang || !isLang(lang)) notFound();
   return (
     <>
-      <Header lang={lang} browse={false} />
+      <Header lang={lang} current="orders" tabbar />
       <Suspense fallback={<main className="w wait mute" role="status">{dict[lang].loading}</main>}>
         <Body lang={lang} params={params} searchParams={searchParams} />
       </Suspense>
+      <BottomNav lang={lang} current="orders" />
     </>
   );
 }
@@ -66,9 +69,10 @@ async function Pay({ lang, order }: { lang: Lang; order: Order }) {
   return (
     <PayForm
       lang={lang} token={orderToken(order.id)} regions={regions} wallets={[...wallets]} fixedRegion={order.regionId}
-      summary={{ id: order.productId, product: order.product, delivery: order.delivery === "shared" ? t.shared : t.email, duration: order.kind === "replacement" ? t.days(order.termDays / 30) : t.months(order.months) }}
+      summary={{ id: order.productId, product: order.product, type: t.plans[order.delivery].name, duration: order.kind === "replacement" ? t.days(order.termDays / 30) : t.months(order.months) }}
       needEmail={order.delivery === "email"} phone={order.phone ?? ""} email={order.email ?? ""}
       canCancel={order.status === "awaiting_payment"} canEdit={order.kind === "new"}
+      support={<WhatsApp lang={lang} className="pay-help" text={`${t.order} T-${order.number}`}><Icon name="headset" />{t.faqAsk}</WhatsApp>}
     />
   );
 }

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { signInGoogle, signOut } from "@/app/actions";
 import { AppIcon } from "@/components/app-icon";
+import { BottomNav } from "@/components/bottom-nav";
 import { Footer, Header } from "@/components/chrome";
 import { getUser, loginEnabled } from "@/lib/auth";
 import { deviceTokens } from "@/lib/device";
@@ -24,7 +25,7 @@ export default async function OrdersPage({ params, searchParams }: Props) {
   const t = dict[lang];
   return (
     <>
-      <Header lang={lang} other={`/${lang === "ar" ? "en" : "ar"}/orders`} />
+      <Header lang={lang} other={`/${lang === "ar" ? "en" : "ar"}/orders`} current="orders" tabbar />
       <main className="w page stack">
         <h1 className="title">{t.ordersTitle}</h1>
         <Suspense fallback={<p className="mute" role="status">{t.loading}</p>}>
@@ -32,6 +33,7 @@ export default async function OrdersPage({ params, searchParams }: Props) {
         </Suspense>
       </main>
       <Footer lang={lang} />
+      <BottomNav lang={lang} current="orders" />
     </>
   );
 }

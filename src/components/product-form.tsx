@@ -1,98 +1,170 @@
 "use client";
-import { useActionState, useState } from "react";
+import Link from "next/link";
+import { startTransition, useActionState, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { startOrder } from "@/app/actions";
-import type { Option } from "@/lib/catalog";
+import type { Delivery, Option } from "@/lib/catalog";
 import { dict, type Lang } from "@/lib/i18n";
 import { convert, format } from "@/lib/money";
+import { deliveriesOf, lengthsOf, optionFor, type Choice } from "@/lib/plans";
 import type { RegionView } from "./catalog";
-import { AppIcon } from "./app-icon";
+import { Icon } from "./icons";
 import { useRegion } from "./region";
 
-export function ProductForm({ lang, id, name, tagline, options, regions, sold }: {
-  lang: Lang; id: string; name: string; tagline: string; options: Option[]; regions: RegionView[]; sold: number;
+const typeIcon = { shared: "users", email: "userLock" } as const;
+const never = () => () => {};
+/** False until the page answers to touches. */
+const useAwake = () => useSyncExternalStore(never, () => true, () => false);
+
+/** `banner` opens the page, and `support` is the way to ask a person, when the store has one. */
+export function ProductForm({ lang, name, options, regions, banner, support }: {
+  lang: Lang; name: string; options: Option[]; regions: RegionView[]; banner: ReactNode; support: ReactNode;
 }) {
   const t = dict[lang];
+  const p = t.plans;
   const region = useRegion(regions);
+  const awake = useAwake();
   const [state, act, busy] = useActionState(startOrder, {});
-  const [chosen, setChosen] = useState(options[0]);
-  const deliveries = [...new Set(options.map((o) => o.delivery))];
-  const lengths = options.filter((o) => o.delivery === chosen?.delivery);
-  const money = (sar: number) => (region ? format(convert(sar, region.rate, region.decimals), region.decimals, region.symbol) : "");
-  const label = { shared: [t.shared, t.sharedText], email: [t.email, t.emailText] };
+  const [picked, pick] = useState<Choice | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const note = useId();
+  const choice: Choice | undefined = picked ?? options[0];
 
-  const head = (
-    <div className="product">
-      <AppIcon id={id} name={name} size={88} eager />
-      <div>
-        <h1 className="title"><bdi>{name}</bdi></h1>
-        <p className="mute lead">{tagline}</p>
-        {sold > 0 && <p className="sold">{t.sold(sold)}</p>}
-      </div>
-    </div>
-  );
-  if (!chosen || !region) return <main className="w page stack">{head}<p className="notice">{t.unavailable}</p></main>;
+  // A type or length can be marked before the page wakes up, or brought back by the browser. What is marked is what counts.
+  useEffect(() => {
+    if (!form.current) return;
+    const marked = new FormData(form.current);
+    const delivery = marked.get("delivery") as Delivery | null;
+    const months = Number(marked.get("months"));
+    if (delivery || months) pick((c) => ({ delivery: delivery ?? (c ?? options[0]).delivery, months: months || (c ?? options[0]).months }));
+  }, [options]);
+
+  if (!choice || !region) {
+    return (
+      <main className="w page product-page">
+        {banner}
+        <div className="gone">
+          <p className="notice">{t.unavailable}</p>
+          <Link className="btn line" href={`/${lang}#categories-${lang}`}>{t.showEvery}</Link>
+        </div>
+      </main>
+    );
+  }
+
+  const types = deliveriesOf(options);
+  const lengths = lengthsOf(options);
+  // The one source for the price, the summary and what is ordered. Null while the type is not sold for this length.
+  const option = optionFor(options, choice);
+  const open = types.filter((delivery) => optionFor(options, { ...choice, delivery }));
+  const price = (o: Option) => format(convert(o.price, region.rate, region.decimals), region.decimals, region.symbol);
+  const length = t.months(choice.months);
+  const type = option ? p[option.delivery].name : p.notChosen;
+  // The conditions of the type that is chosen, or of the only one left to choose.
+  const terms = option?.delivery ?? open[0];
 
   return (
-    <form action={act}>
-      <main className="w page split">
+    <form
+      ref={form} className="product-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const sheet = e.currentTarget;
+        // Sent from here, because a form's `action` puts every radio back to where it started when the store refuses an order.
+        if (option) startTransition(() => act(new FormData(sheet)));
+        // Nothing is sent until an available type is confirmed. The customer is taken to it.
+        else sheet.querySelector<HTMLInputElement>(open.length ? "input[name=delivery]:enabled" : "input[name=months]")?.focus();
+      }}
+    >
+      <main className="w page product-page">
+        {banner}
         <input type="hidden" name="lang" value={lang} />
         <input type="hidden" name="region" value={region.id} />
-        <div className="stack">
-          {head}
+        {option && <input type="hidden" name="option" value={option.id} />}
+        <div className="choose">
+          <div className="choose-head">
+            <h2>{p.title}</h2>
+            <p>{t.payFrom} <strong>{region.name}</strong></p>
+          </div>
+
           <fieldset className="plain">
-            <legend><h2>{t.howDelivered}</h2></legend>
-            <div className="options">
-              {deliveries.map((d) => {
-                const first = options.filter((o) => o.delivery === d);
+            <legend>{t.howLong}</legend>
+            <div className="lengths">
+              {lengths.map((months) => {
+                const on = months === choice.months;
+                const words = <><strong>{on && lengths.length > 1 && <Icon name="check" size={16} />}{t.months(months)}</strong><span>{t.days(months)}</span></>;
+                if (on && lengths.length === 1) return <p key={months} className="length">{words}</p>;
                 return (
-                  <label key={d} className="pick">
-                    <input type="radio" name="delivery" checked={chosen.delivery === d}
-                      onChange={() => setChosen(first.find((o) => o.months === chosen.months) ?? first[0])} />
-                    <span className="dot" aria-hidden="true" />
-                    <span className="grow"><strong>{label[d][0]}</strong><span className="mute small">{label[d][1]}</span></span>
-                    <strong>{money(first[0].price)}</strong>
+                  <label key={months} className="length" data-on={on || undefined}>
+                    <input type="radio" name="months" value={months} checked={on} onChange={() => pick({ ...choice, months })} />
+                    {words}
                   </label>
                 );
               })}
             </div>
           </fieldset>
+
+          <p id={note} className={option ? "sr" : "choose-note"} role="status">
+            {option ? `${t.total}: ${price(option)}` : <><Icon name="info" />{open.length ? p.confirm(p[choice.delivery].name, choice.months, p[open[0]].name) : p.pickLength}</>}
+          </p>
+
           <fieldset className="plain">
-            <legend><h2>{t.howLong}</h2></legend>
-            <div className="options">
-              {lengths.map((o) => (
-                <label key={o.id} className="pick">
-                  <input type="radio" name="option" value={o.id} checked={o.id === chosen.id} onChange={() => setChosen(o)} />
-                  <span className="dot" aria-hidden="true" />
-                  <span className="grow"><strong>{t.months(o.months)}</strong><span className="mute small">{t.days(o.months)}</span></span>
-                  <strong>{money(o.price)}</strong>
-                </label>
-              ))}
+            <legend>{p.type}</legend>
+            <div className="types">
+              {types.map((delivery) => {
+                const o = optionFor(options, { ...choice, delivery });
+                const on = o !== null && o === option;
+                const words = (
+                  <>
+                    <span className="type-icon"><Icon name={typeIcon[delivery]} size={24} /></span>
+                    <strong className="type-name">{p[delivery].name}</strong>
+                    <span className="points">{p[delivery].points.map((point) => <span key={point}>{point}</span>)}</span>
+                    {o ? (
+                      <span className="type-price"><strong>{price(o)}</strong> <span>{p.priceFor(o.months)}</span></span>
+                    ) : (
+                      <span className="type-why"><strong>{p.notFor(choice.months)}.</strong> <span>{p.soldFor(lengthsOf(options, delivery))}.</span></span>
+                    )}
+                  </>
+                );
+                // A product sold in one way only says so. There is nothing to choose.
+                if (types.length === 1) return <div key={delivery} className="type only">{words}</div>;
+                return (
+                  <label key={delivery} className="type" data-on={on || undefined} data-off={!o || undefined} data-ask={(o && !option) || undefined}>
+                    <input type="radio" name="delivery" value={delivery} checked={on} disabled={!o} onChange={() => pick({ ...choice, delivery })} />
+                    <span className="chosen" aria-hidden="true">{on && <Icon name="check" size={16} />}</span>
+                    {words}
+                  </label>
+                );
+              })}
             </div>
           </fieldset>
-          <section>
+
+          <section className="terms">
             <h2>{t.before}</h2>
             <ul className="rules">
               <li>{t.rules.start}</li>
-              {chosen.delivery === "shared" ? <><li>{t.rules.shared}</li><li>{t.rules.replace}</li></> : <li>{t.rules.email}</li>}
+              {terms === "shared" && <><li>{t.rules.shared}</li><li>{t.rules.replace}</li></>}
+              {terms === "email" && <li>{t.rules.email}</li>}
               <li>{t.rules.refund}</li>
             </ul>
           </section>
         </div>
-        <aside className="paper stick">
+
+        <aside className="slip" aria-label={t.yourOrder}>
           <h2>{t.yourOrder}</h2>
-          <dl style={{ marginTop: 10 }}>
-            <div className="kv"><dt className="mute">{t.plan}</dt><dd><bdi>{name}</bdi></dd></div>
-            <div className="kv"><dt className="mute">{t.delivery}</dt><dd>{label[chosen.delivery][0]}</dd></div>
-            <div className="kv"><dt className="mute">{t.duration}</dt><dd>{t.months(chosen.months)}</dd></div>
-            <div className="kv"><dt className="mute">{t.payFrom}</dt><dd>{region.name}</dd></div>
+          <dl>
+            <div><dt>{t.plan}</dt><dd><bdi>{name}</bdi></dd></div>
+            <div><dt>{p.type}</dt><dd>{type}</dd></div>
+            <div><dt>{t.duration}</dt><dd>{length}</dd></div>
+            <div><dt>{t.payFrom}</dt><dd>{region.name}</dd></div>
           </dl>
-          <div className="cut" aria-hidden="true" />
-          <div className="buy">
-          <div className="kv sum"><span>{t.total}</span><strong className="display">{money(chosen.price)}</strong></div>
-          <button className="btn ink wide" disabled={busy}>{busy ? t.working : t.toPay}</button>
-          {state.error && <p className="error" role="alert">{t.errors[state.error]}</p>}
+          <div className="tear" aria-hidden="true" />
+          {/* On phones this part stays at the bottom of the screen, so it says what is being bought. */}
+          <div className="checkout">
+            <div className="brief">{option && `${type}${t.comma} `}{length}</div>
+            <div className="due"><span>{t.total}</span> {option ? <strong>{price(option)}</strong> : <strong className="due-later">{open.length ? p.chooseType : p.chooseLength}</strong>}</div>
+            <button className="btn" disabled={busy || !awake} aria-disabled={!option || undefined} aria-describedby={option ? undefined : note}>{busy ? t.working : t.toPay}</button>
+            {state.error && <p className="error" role="alert">{t.errors[state.error]}</p>}
           </div>
-          <p className="mute small" style={{ marginTop: 12, textAlign: "center" }}>{t.cancelHint}</p>
+          <p className="cancel">{t.cancelHint}</p>
+          {support}
         </aside>
       </main>
     </form>

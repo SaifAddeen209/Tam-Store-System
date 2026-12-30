@@ -1,13 +1,15 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { dropOrder } from "@/app/actions";
 import { dict, type Lang } from "@/lib/i18n";
 import type { OrderError } from "@/lib/orders";
 import { cleanEmail, cleanPhone, cleanTx, okEmail, okPhone, okTx } from "@/lib/validate";
 import { AppIcon } from "./app-icon";
 import { Copy } from "./copy";
+import { Icon } from "./icons";
 import { useRegion } from "./region";
+import { WalletArt } from "./wallet-art";
 
 /** Shrinks a photo on the phone, so slow connections send little. */
 async function shrink(file: File): Promise<Blob> {
@@ -31,12 +33,26 @@ export type PayRegion = { id: string; name: string; due: string };
 export type PayWallet = { id: number; name: string; number: string; holder: string | null; regions: string[] };
 type Errors = Partial<Record<"file" | "tx" | "phone" | "email", OrderError>>;
 
-export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, needEmail, phone: savedPhone, email: savedEmail, canCancel, canEdit }: {
+/** How a mobile number looks where the customer pays from. Only an example: any country's number is accepted. */
+const phoneExample: Record<string, string> = {
+  san: "+967 7XX XXX XXX", ade: "+967 7XX XXX XXX", sar: "+966 5X XXX XXXX", aed: "+971 5X XXX XXXX", kwd: "+965 XXXX XXXX", qar: "+974 XXXX XXXX", bhd: "+973 XXXX XXXX", omr: "+968 XXXX XXXX",
+};
+
+const never = () => () => {};
+/** False until the page answers to touches. */
+const useAwake = () => useSyncExternalStore(never, () => true, () => false);
+/** The second step has a place of its own in the browser's history, so "back" returns to the first. */
+const inReceipt = () => (history.state as { receipt?: boolean } | null)?.receipt === true;
+
+/** Two steps on one page: transfer the amount, then attach the receipt. Only "send" at the end sends anything. */
+export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, needEmail, phone: savedPhone, email: savedEmail, canCancel, canEdit, support }: {
   lang: Lang; token: string; regions: PayRegion[]; wallets: PayWallet[]; fixedRegion: string | null;
-  summary: { id: string; product: string; delivery: string; duration: string }; needEmail: boolean; phone: string; email: string; canCancel: boolean; canEdit: boolean;
+  summary: { id: string; product: string; type: string; duration: string }; needEmail: boolean; phone: string; email: string; canCancel: boolean; canEdit: boolean;
+  support: ReactNode;
 }) {
   const t = dict[lang];
   const router = useRouter();
+  const awake = useAwake();
   const remembered = useRegion(regions);
   const [regionId, setRegionId] = useState(fixedRegion);
   const region = regions.find((r) => r.id === regionId) ?? remembered ?? regions[0];
@@ -51,25 +67,85 @@ export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, n
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<OrderError | "network" | null>(null);
-  const form = useRef<HTMLDivElement>(null);
+  const [step, setStep] = useState<1 | 2>(1);
+  const [agreed, setAgreed] = useState<string | null>(null);
+  const [removed, setRemoved] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  const sending = useRef(false);
+
+  // Everything the transfer depends on. The receipt belongs to the one the customer went on with, and to no other.
+  const target = wallet ? JSON.stringify([region.id, region.due, wallet.id, wallet.name, wallet.number, wallet.holder]) : null;
+  const at = step === 2 && target !== null && target === agreed ? 2 : 1;
+  const changed = step === 2 && at === 1;
+
+  // A country or wallet can be marked before the page wakes up. What is marked is what counts.
+  useEffect(() => {
+    const from = panel.current?.querySelector<HTMLSelectElement>("#pay-region")?.selectedOptions[0];
+    const to = panel.current?.querySelector<HTMLInputElement>("input[name=wallet]:checked");
+    if (from && !from.defaultSelected) setRegionId(from.value);
+    if (to && !to.defaultChecked) setWalletId(Number(to.value));
+  }, []);
+
+  useEffect(() => {
+    const onBack = () => {
+      setStep(inReceipt() ? 2 : 1);
+      setProblem((p) => (sending.current || p === "wallet" ? p : null));
+    };
+    addEventListener("popstate", onBack);
+    return () => removeEventListener("popstate", onBack);
+  }, []);
+
+  // A new step starts at its top, and a screen reader is told its name.
+  const seen = useRef(at);
+  useEffect(() => {
+    if (seen.current === at) return;
+    seen.current = at;
+    panel.current?.focus({ preventScroll: true });
+    const top = () => scrollTo({ top: 0, behavior: "instant" });
+    top();
+    const again = requestAnimationFrame(top); // a smooth scroll that was still under way moves the page once more
+    return () => cancelAnimationFrame(again);
+  }, [at]);
 
   const errors: Errors = {};
   if (!file) errors.file = "file";
   if (!okTx(cleanTx(tx))) errors.tx = "tx";
-  if (needEmail && !okEmail(cleanEmail(email))) errors.email = "email";
   if (!okPhone(cleanPhone(phone))) errors.phone = "phone";
+  if (needEmail && !okEmail(cleanEmail(email))) errors.email = "email";
   const left = Object.keys(errors).length;
   const show = (k: keyof Errors) => (tried && errors[k] ? <p className="error" id={`${k}-error`}>{t.errors[errors[k]]}</p> : null);
   const mark = (k: keyof Errors) => (tried && errors[k] ? { "aria-invalid": true, "aria-describedby": `${k}-error` } : {});
 
+  function toReceipt() {
+    if (!target) return;
+    // A receipt for one transfer is never passed on to another. The customer is told, and attaches the right one.
+    if (target !== agreed) {
+      if (file || tx) setRemoved(true);
+      setFile(null);
+      setTx("");
+      setTried(false);
+    }
+    setAgreed(target);
+    setProblem(null);
+    setStep(2);
+    if (!inReceipt()) history.pushState({ receipt: true }, "");
+  }
+
+  function toTransfer() {
+    if (inReceipt()) return history.back();
+    setStep(1);
+  }
+
   async function send() {
+    if (sending.current || at !== 2 || !wallet) return;
     setTried(true);
     setProblem(null);
     if (left || !file) {
-      const first = (["file", "tx", "email", "phone"] as const).find((k) => errors[k]);
-      form.current?.querySelector<HTMLElement>(`#${first}`)?.focus();
+      const first = (["file", "tx", "phone", "email"] as const).find((k) => errors[k]);
+      panel.current?.querySelector<HTMLElement>(`#${first}`)?.focus();
       return;
     }
+    sending.current = true;
     setBusy(true);
     try {
       const data = new FormData();
@@ -89,106 +165,167 @@ export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, n
       }
       const body = (await res.json().catch(() => null)) as { error?: OrderError } | null;
       setProblem(body?.error ?? "network");
+      if (body?.error === "wallet") {
+        // The wallet was withdrawn meanwhile. The choice is made again, from the wallets there are now.
+        toTransfer();
+        router.refresh();
+      }
     } catch {
       setProblem("network");
     }
+    sending.current = false;
     setBusy(false);
   }
 
+  const drop = (next: "product" | "order", className: string, label: ReactNode) => (
+    <form action={dropOrder}>
+      <input type="hidden" name="lang" value={lang} />
+      <input type="hidden" name="token" value={token} />
+      <button className={className} name="next" value={next} disabled={busy}>{label}</button>
+    </form>
+  );
+  const number = wallet && <bdi className="number" dir="ltr">{wallet.number}</bdi>;
+
   return (
-    <main className="w page split">
-      <div className="stack" ref={form}>
-        <div>
+    <main className="pay-page">
+      <div className="pay-in">
+        <div className="pay-head">
           <h1 className="title">{t.payTitle}</h1>
-          <p className="mute" style={{ marginTop: 6 }}>{t.payText}</p>
+          <ol className="pay-steps" aria-label={t.payProgress}>
+            {t.paySteps.map((name, i) => (
+              <li key={name} aria-current={i + 1 === at ? "step" : undefined} data-done={i + 1 < at || undefined}>
+                <b>{i + 1 < at ? <><Icon name="check" size={17} /><span className="sr">{t.stepDone}</span></> : i + 1}</b>
+                <span>{name}</span>
+              </li>
+            ))}
+          </ol>
         </div>
-        <section>
-          <h2><label htmlFor="pay-region">{t.step1}</label></h2>
-          <select className="field" id="pay-region" style={{ marginTop: 14 }} value={region.id} disabled={regions.length === 1}
-            onChange={(e) => setRegionId(e.target.value)}>
-            {regions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-          </select>
+
+        <section className="pay-order" aria-label={t.yourOrder}>
+          <AppIcon id={summary.id} name={summary.product} size={50} />
+          <p className="pay-what"><strong><bdi>{summary.product}</bdi></strong><span><span>{summary.type} <span aria-hidden="true">•</span></span> <span>{summary.duration}</span></span></p>
+          {canCancel && <p className="pay-hold"><Icon name="clock" size={19} />{t.priceHeld}</p>}
+          <p className="pay-due"><span>{t.due}</span> <strong>{region.due}</strong></p>
+          {canCancel && canEdit && drop("product", "pay-edit", <><Icon name="pencil" size={18} /><span>{t.edit}</span></>)}
         </section>
-        <fieldset className="plain">
-          <legend><h2>{t.step2}</h2></legend>
-          {wallet ? (
-            <>
-              <div className="options">
-                {mine.map((w) => (
-                  <label key={w.id} className="pick">
-                    <input type="radio" name="wallet" checked={w.id === wallet.id} onChange={() => setWalletId(w.id)} />
-                    <span className="dot" aria-hidden="true" />
-                    <span className="grow"><strong>{w.name}</strong>{w.holder && <span className="mute small">{w.holder}</span>}</span>
-                  </label>
-                ))}
-              </div>
-              <div className="pay-to">
-                <div>
-                  <span style={{ fontWeight: 600 }}>{t.transfer} <strong style={{ whiteSpace: "nowrap" }}>{region.due}</strong> {t.to}</span>
-                  <bdi className="number display">{wallet.number}</bdi>
+
+        {at === 1 ? (
+          <section className="pay-card" key="transfer" ref={panel} tabIndex={-1} aria-label={t.paySteps[0]}>
+            {problem ? <p className="notice" role="alert">{t.errors[problem]}</p> : changed && <p className="pay-note" role="status"><Icon name="info" />{t.transferChanged}</p>}
+            <div className="pay-transfer" data-alone={!wallet || undefined}>
+              <div className="pay-choices">
+                <div className="pay-from">
+                  <h2><label htmlFor="pay-region">{t.chooseCountry}</label></h2>
+                  <select className="field" id="pay-region" autoComplete="off" value={region.id} disabled={regions.length === 1} onChange={(e) => { setRegionId(e.target.value); setProblem(null); }}>
+                    {regions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                  </select>
                 </div>
-                <Copy className="ink" value={wallet.number} label={t.copyNumber} done={t.copied} />
+                <fieldset className="plain">
+                  <legend><h2>{t.chooseWallet}</h2></legend>
+                  {wallet ? (
+                    <div className="wallets">
+                      {mine.map((w) => (
+                        <label key={w.id} className="wallet">
+                          <input type="radio" name="wallet" autoComplete="off" value={w.id} checked={w.id === wallet.id} onChange={() => { setWalletId(w.id); setProblem(null); }} />
+                          <span className="wallet-icon"><Icon name="wallet" /></span>
+                          <span className="wallet-name"><strong><bdi>{w.name}</bdi></strong>{w.holder && <span><bdi>{w.holder}</bdi></span>}</span>
+                          <span className="chosen" aria-hidden="true">{w.id === wallet.id && <Icon name="check" size={14} />}</span>
+                        </label>
+                      ))}
+                    </div>
+                  ) : <div className="notice" role="status"><p>{t.noWallets}</p>{support}</div>}
+                </fieldset>
               </div>
-            </>
-          ) : <p className="notice" style={{ marginTop: 14 }}>{t.noWallets}</p>}
-        </fieldset>
-        <section>
-          <h2>{t.step3}</h2>
-          <label className="pick file" style={{ marginTop: 14 }}>
-            <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V5M7 10l5-5 5 5M5 20h14" /></svg>
-            <span className="grow">
-              <strong>{file ? file.name : t.chooseFile}</strong>
-              <span className="mute small">{file ? t.changeFile : t.fileHint}</span>
-            </span>
-            <input id="file" type="file" accept="image/*" {...mark("file")} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          </label>
-          {show("file")}
-          <div className="fields">
-            <div>
-              <label className="label" htmlFor="tx">{t.txNumber}</label>
-              <input className="field" id="tx" dir="ltr" autoComplete="off" autoCapitalize="characters" maxLength={40} value={tx} {...mark("tx")} onChange={(e) => setTx(e.target.value)} />
-              {show("tx")}
+              {wallet && (
+                <div className="pay-to">
+                  <svg className="pay-lines" viewBox="0 0 493 120" preserveAspectRatio="none" aria-hidden="true">
+                    {[0, 1, 2, 3, 4, 5, 6].map((i) => <path key={i} d={`M-10 ${92 - i * 5}C90 ${30 + i * 9} 190 ${128 - i * 3} 300 ${84 - i * 4}S440 ${20 + i * 10} 503 ${50 + i * 5}`} />)}
+                  </svg>
+                  <WalletArt />
+                  <p className="pay-sum" aria-live="polite" aria-atomic="true">
+                    <span>{t.dueNow}</span> <strong className="display">{region.due}</strong> <span>{t.toWallet} <bdi>{wallet.name}</bdi></span>
+                  </p>
+                  <div className="pay-number">
+                    <p><span>{t.walletNumber}</span> {number}</p>
+                    <Copy className="gold" value={wallet.number} label={t.copyNumber} done={t.copied} />
+                  </div>
+                  {wallet.holder && <p className="pay-holder"><span>{t.holder}</span> <bdi>{wallet.holder}</bdi></p>}
+                </div>
+              )}
             </div>
-            {needEmail && (
-              <div>
-                <label className="label" htmlFor="email">{t.yourEmail}</label>
-                <input className="field" id="email" type="email" dir="ltr" autoComplete="email" maxLength={254} value={email} {...mark("email")} onChange={(e) => setEmail(e.target.value)} />
-                {show("email")}
+            <div className="pay-foot">
+              <p className="pay-tip">{t.thenAttach}{canCancel && <> <span>{t.deadline}</span></>}</p>
+              <button type="button" className="btn pay-go" onClick={toReceipt} disabled={!awake || !target}>{t.toReceipt}<Icon name="arrow" className="forward" /></button>
+              {canCancel && drop("order", "pay-cancel", t.cancel)}
+            </div>
+          </section>
+        ) : (
+          <section className="pay-card" key="receipt" ref={panel} tabIndex={-1} aria-label={t.paySteps[1]} aria-describedby={removed ? "receipt-removed" : undefined}>
+            <div className="pay-receipt">
+              <div className="pay-fields">
+                <div className="pay-sub">
+                  <h2>{t.attachTitle}</h2>
+                  <button type="button" className="pay-back" onClick={toTransfer} disabled={busy}><Icon name="arrow" size={18} />{t.backToTransfer}</button>
+                </div>
+                {removed && <p className="pay-note" id="receipt-removed" role="status"><Icon name="info" />{t.receiptRemoved}</p>}
+                <div>
+                  <label className="drop" data-has={file ? "" : undefined}>
+                    <span className="drop-icon"><Icon name={file ? "image" : "cloudUpload"} size={26} /></span>
+                    <span className="drop-text"><strong>{file ? <bdi>{file.name}</bdi> : t.uploadTitle}</strong> <span className="drop-hint">{t.fileHint}</span></span>
+                    <span className="drop-pick">{file ? t.changeFile : t.chooseFile}</span>
+                    <input id="file" type="file" accept="image/*" disabled={busy} {...mark("file")} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setRemoved(false); }} />
+                  </label>
+                  {show("file")}
+                </div>
+                <div className="pay-row">
+                  <div>
+                    <label className="label" htmlFor="tx">{t.txNumber}</label>
+                    <span className="pay-input"><Icon name="hash" /><input className="field" id="tx" dir="ltr" autoComplete="off" autoCapitalize="characters" placeholder={t.txExample} maxLength={40} value={tx} readOnly={busy} {...mark("tx")} onChange={(e) => setTx(e.target.value)} /></span>
+                    {show("tx")}
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="phone">{t.phone}</label>
+                    <span className="pay-input"><Icon name="whatsapp" /><input className="field" id="phone" type="tel" dir="ltr" autoComplete="tel" placeholder={phoneExample[region.id] ?? "+XXX XXX XXX XXX"} maxLength={24} value={phone} readOnly={busy} {...mark("phone")} onChange={(e) => setPhone(e.target.value)} /></span>
+                    {show("phone")}
+                  </div>
+                  {needEmail && (
+                    <div className="pay-email">
+                      <label className="label" htmlFor="email">{t.yourEmail}</label>
+                      <span className="pay-input"><Icon name="mail" /><input className="field" id="email" type="email" dir="ltr" autoComplete="email" maxLength={254} value={email} readOnly={busy} {...mark("email")} onChange={(e) => setEmail(e.target.value)} /></span>
+                      {show("email")}
+                    </div>
+                  )}
+                </div>
+                <label className="pay-consent"><input type="checkbox" checked={consent} disabled={busy} onChange={(e) => setConsent(e.target.checked)} /><span>{t.consent} <span className="mute">({t.optional})</span></span></label>
               </div>
-            )}
-            <div>
-              <label className="label" htmlFor="phone">{t.phone}</label>
-              <input className="field" id="phone" type="tel" dir="ltr" autoComplete="tel" placeholder="+967" maxLength={24} value={phone} {...mark("phone")} onChange={(e) => setPhone(e.target.value)} />
-              {show("phone")}
+              {wallet && (
+                <aside className="pay-sent" aria-label={t.transferData}>
+                  <h2><Icon name="wallet" />{t.transferData}</h2>
+                  <dl>
+                    <div><dt>{t.region}</dt><dd>{region.name}</dd></div>
+                    <div><dt>{t.wallet}</dt><dd><bdi>{wallet.name}</bdi></dd></div>
+                    {wallet.holder && <div><dt>{t.holder}</dt><dd><bdi>{wallet.holder}</bdi></dd></div>}
+                  </dl>
+                  <div className="pay-sent-number">
+                    <p><span>{t.walletNumber}<span className="pay-sent-name"> <span aria-hidden="true">•</span> <bdi>{wallet.name}</bdi></span></span> {number}</p>
+                    <Copy className="pay-copy" value={wallet.number} label={t.copyNumber} short={t.copyShort} done={t.copied} />
+                  </div>
+                </aside>
+              )}
             </div>
-          </div>
-          <label className="check"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /><span>{t.consent}</span></label>
-        </section>
-      </div>
-      <aside className="paper stick">
-        <h2>{t.yourOrder}</h2>
-        <dl style={{ marginTop: 10 }}>
-          <div className="kv"><dt className="mute">{t.plan}</dt><dd className="with"><AppIcon id={summary.id} name={summary.product} size={28} /><bdi>{summary.product}</bdi></dd></div>
-          <div className="kv"><dt className="mute">{t.delivery}</dt><dd>{summary.delivery}</dd></div>
-          <div className="kv"><dt className="mute">{t.duration}</dt><dd>{summary.duration}</dd></div>
-        </dl>
-        <div className="cut" aria-hidden="true" />
-        <div className="kv sum"><span>{t.amount}</span><strong className="display">{region.due}</strong></div>
-        {canCancel && <p className="mute small">{t.priceHeld}</p>}
-        <button type="button" className="btn ink wide" style={{ marginTop: 16 }} onClick={send} disabled={busy || !wallet}>{busy ? t.sending : t.send}</button>
-        <div role="alert">
-          {tried && left > 0 && <p className="error">{t.left(left)}</p>}
-          {problem && <p className="error">{t.errors[problem]}</p>}
-        </div>
-        {canCancel && (
-          <form action={dropOrder} style={{ display: "grid", gap: 10, marginTop: 10 }}>
-            <input type="hidden" name="lang" value={lang} />
-            <input type="hidden" name="token" value={token} />
-            {canEdit && <button className="btn ink-line" name="next" value="product" disabled={busy}>{t.edit}</button>}
-            <button className="btn ink-line" name="next" value="order" disabled={busy}>{t.cancel}</button>
-          </form>
+            <div className="pay-foot">
+              <div className="pay-alert" role="alert">
+                {tried && left > 0 && <p className="error">{t.left(left)}</p>}
+                {problem && <p className="error">{t.errors[problem]}</p>}
+              </div>
+              <p className="pay-tip"><Icon name="info" size={19} />{t.thenReview}</p>
+              <button type="button" className="btn pay-go" onClick={send} disabled={busy}>{busy ? t.sending : <>{t.send}<Icon name="send" className="forward-send" /></>}</button>
+              {canCancel && drop("order", "pay-cancel", t.cancel)}
+            </div>
+          </section>
         )}
-      </aside>
+        {wallet && <div className="pay-support">{support}</div>}
+      </div>
     </main>
   );
 }

@@ -35,16 +35,20 @@ test("a customer buys, sends the receipt and follows the order", async ({ page }
 
   await expect(page).toHaveURL(/\/ar\/order\/[\w-]{56}$/);
   await expect(page.locator(".pay-to:visible")).toContainText("95,625 ر.ي");
+  await noOverflow(page);
+  await page.getByRole("button", { name: "متابعة لإرفاق السند" }).click();
   await page.getByRole("button", { name: "إرسال السند" }).click();
   await expect(page.getByText("بقيت 4 حقول لم تكتمل.")).toBeVisible();
   await noOverflow(page);
   await shot("3-pay-errors");
+  await page.getByRole("button", { name: "العودة للتحويل" }).click();
   await page.getByLabel("من أين تدفع؟").selectOption("aed");
   await expect(page.locator(".pay-to:visible")).toContainText("220.50 د.إ");
+  await page.getByRole("button", { name: "متابعة لإرفاق السند" }).click();
   await page.locator("#file").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: await picture() });
   await page.getByLabel("رقم العملية في السند").fill("٧٧١٢٠٤٥٨");
   await page.getByLabel("البريد الذي نفعّل عليه الاشتراك").fill("buyer@example.com");
-  await page.getByLabel("رقم واتساب، مع مفتاح الدولة").fill("+967 771 234 567");
+  await page.getByLabel("رقم واتساب مع مفتاح الدولة").fill("+967 771 234 567");
   await shot("4-pay-ready");
   await page.getByRole("button", { name: "إرسال السند" }).click();
 
@@ -74,7 +78,7 @@ test("English works, and an unpaid order can be cancelled", async ({ page }, inf
   await page.goto("/en/p/netflix");
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   await page.getByRole("button", { name: "Continue to payment" }).click();
-  await expect(page.getByRole("heading", { name: "Transfer the amount and send the receipt" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Complete payment" })).toBeVisible();
   await noOverflow(page);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-7-en-pay.png`, fullPage: true });
   await page.getByRole("button", { name: "Cancel order" }).click();
@@ -93,19 +97,111 @@ test("fits a very small phone", async ({ page }) => {
 
 test("day and night follow the device until the customer chooses", async ({ page }) => {
   const html = page.locator("html");
+  const choose = async (name: string) => {
+    await page.getByRole("button", { name: "المظهر" }).click();
+    await page.getByRole("menuitemradio", { name }).click();
+  };
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/ar");
   await expect(html).toHaveAttribute("data-theme", "light");
-  await page.getByRole("button", { name: "تبديل وضع النهار والليل" }).click();
+  await page.emulateMedia({ colorScheme: "dark" }); // the device changes while the store follows it
   await expect(html).toHaveAttribute("data-theme", "dark");
+  await choose("فاتح");
+  await expect(html).toHaveAttribute("data-theme", "light");
   await page.goto("/ar/p/netflix");
+  await expect(html).toHaveAttribute("data-theme", "light"); // remembered, whatever the device says
+  await page.reload();
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await expect(page.getByRole("heading", { name: "Netflix" })).toBeVisible(); // the header is drawn again with it
+  await choose("حسب الجهاز");
   await expect(html).toHaveAttribute("data-theme", "dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(html).toHaveAttribute("data-theme", "light");
+});
+
+test("search, the pay-from choice and the sections work from anywhere", async ({ page }, info) => {
+  await page.goto("/ar/p/netflix");
+  await page.getByLabel("أدفع من").selectOption("ade");
+  await page.getByLabel("ابحث عن اشتراك").fill("canva");
+  await page.getByLabel("ابحث عن اشتراك").press("Enter");
+  await expect(page).toHaveURL(/\/ar$/);
+  const results = page.getByRole("heading", { name: "نتائج البحث" });
+  const sections = page.getByRole("group", { name: "الأقسام" });
+  await expect(results).toBeVisible();
+  // The results are not left behind the sections bar, and the search stays on screen.
+  await expect(page.getByRole("searchbox")).toBeInViewport();
+  await page.getByRole("searchbox").press("Enter");
+  await expect.poll(async () => (await results.boundingBox())!.y - (await sections.boundingBox())!.y).toBeGreaterThan(0);
+  await expect(results).toBeInViewport();
+  await expect(page.getByRole("link", { name: /Canva/ })).toContainText("ر.ي");
+  await expect(page.getByLabel("أدفع من").filter({ visible: true })).toHaveValue("ade");
+  await page.getByRole("button", { name: "مسح البحث" }).click();
+  await expect(page.getByRole("heading", { name: "اشتراكات مختارة" })).toBeVisible();
+  await page.getByRole("link", { name: "تصفّح الاشتراكات" }).click();
+  await expect(sections).toBeInViewport();
+  await expect.poll(async () => (await sections.boundingBox())!.y).toBeLessThan(12); // flush with the top
+  await page.getByRole("button", { name: "التعلّم" }).click();
+  await expect(page.getByRole("heading", { name: "التعلّم" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Duolingo/ })).toBeVisible();
+
+  const bar = page.getByRole("navigation", { name: "التنقل السفلي" });
+  if (info.project.name === "phone") {
+    await expect(bar.getByRole("link", { name: "الأقسام" })).toHaveAttribute("aria-current", "location");
+    await bar.getByRole("link", { name: "طلباتي" }).click();
+    await expect(page.getByRole("heading", { name: "طلباتي" })).toBeVisible();
+  } else await expect(bar).toBeHidden();
+
+  await page.goto("/ar/p/netflix");
+  await page.getByRole("link", { name: "English" }).click();
+  await expect(page).toHaveURL(/\/en\/p\/netflix$/);
 });
 
 test("every product with a logo has its picture", async ({ page, request }) => {
   await page.goto("/ar");
-  await page.getByRole("button", { name: "كل الاشتراكات", exact: true }).click();
-  const pictures = await page.locator(".cards .app img").evaluateAll((all) => all.map((i) => i.getAttribute("src")!));
+  await page.getByRole("button", { name: "الكل", exact: true }).click();
+  const pictures = await page.locator(".cards .card img").evaluateAll((all) => all.map((i) => i.getAttribute("src")!));
   expect(pictures.length).toBeGreaterThan(50);
   for (const src of pictures) expect((await request.get(src)).status(), src).toBe(200);
+});
+
+test("the first plan buttons are on screen, and view all lists everything", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  await page.goto("/ar");
+  // Nothing has been scrolled: the whole first row ends above the fold, and above the phone's bar.
+  const limit = phone ? (await page.getByRole("navigation", { name: "التنقل السفلي" }).boundingBox())!.y : page.viewportSize()!.height;
+  for (let i = 0; i < (phone ? 2 : 4); i++) {
+    const box = (await page.locator(".cards .go").nth(i).boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(limit);
+  }
+  const sections = page.getByRole("group", { name: "الأقسام" });
+  const viewAll = page.getByRole("button", { name: /^عرض الكل/ });
+  const total = Number((await viewAll.textContent())!.match(/\d+/)![0]);
+  await viewAll.press("Enter");
+  await expect(page.getByRole("heading", { name: "كل الاشتراكات" })).toBeFocused();
+  await expect(page.locator(".cards .card")).toHaveCount(total);
+  await expect(sections.getByRole("button", { name: "الكل", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("every section can be reached by keyboard, and by the end buttons on narrower screens", async ({ page }, info) => {
+  await page.goto("/ar");
+  const sections = page.getByRole("group", { name: "الأقسام" });
+  const first = sections.getByRole("button", { name: "المختارة" });
+  const last = sections.getByRole("button", { name: "البرامج" });
+  await first.focus();
+  for (let i = 0; i < 9; i++) {
+    await page.keyboard.press("Tab");
+    await expect(page.locator(":focus")).toBeInViewport({ ratio: 0.99 });
+  }
+  await expect(last).toBeFocused();
+  if (info.project.name === "phone") return;
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.reload();
+  const more = page.getByRole("button", { name: "مزيد من الأقسام" });
+  await expect(last).not.toBeInViewport({ ratio: 0.99 });
+  await more.click();
+  await expect(last).toBeInViewport({ ratio: 0.99 });
+  await expect(more).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("button", { name: "الأقسام السابقة" }).click();
+  await expect(first).toBeInViewport({ ratio: 0.99 });
 });

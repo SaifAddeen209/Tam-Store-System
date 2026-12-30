@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { lang as rootLang } from "next/root-params";
 import { Suspense } from "react";
-import { Footer, Header } from "@/components/chrome";
+import { Footer, Header, WhatsApp } from "@/components/chrome";
+import { Icon } from "@/components/icons";
+import { ProductBanner } from "@/components/product-banner";
 import { ProductForm } from "@/components/product-form";
 import { getCatalog } from "@/lib/catalog";
 import { dict, isLang } from "@/lib/i18n";
@@ -35,7 +37,7 @@ export default async function ProductPage(props: Props) {
   const lang = await rootLang();
   if (!lang || !isLang(lang)) notFound();
   return (
-    <Suspense fallback={<><Header lang={lang} /><main className="w wait mute" role="status">{dict[lang].loading}</main></>}>
+    <Suspense fallback={<><Header lang={lang} current="catalog" /><main className="w wait mute" role="status">{dict[lang].loading}</main></>}>
       <Body {...props} />
     </Suspense>
   );
@@ -45,8 +47,12 @@ async function Body(props: Props) {
   const { lang, slug, product, tagline, regions } = await load(props);
   return (
     <>
-      <Header lang={lang} other={`/${lang === "ar" ? "en" : "ar"}/p/${slug}`} />
-      <ProductForm lang={lang} id={slug} name={product.name} tagline={tagline} options={product.options} sold={product.sold} regions={regions} />
+      <Header lang={lang} other={`/${lang === "ar" ? "en" : "ar"}/p/${slug}`} current="catalog" regions={regions} />
+      <ProductForm
+        lang={lang} name={product.name} options={product.options} regions={regions}
+        banner={<ProductBanner lang={lang} id={slug} name={product.name} tagline={tagline} sold={product.sold} />}
+        support={<WhatsApp lang={lang} text={product.name} className="ask"><Icon name="headset" />{dict[lang].faqAsk}</WhatsApp>}
+      />
       <Footer lang={lang} />
     </>
   );

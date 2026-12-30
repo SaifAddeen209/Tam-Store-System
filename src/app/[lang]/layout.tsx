@@ -1,14 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { dict, isLang, langs } from "@/lib/i18n";
-import { themeColors, themeScript } from "@/lib/theme";
+import { storeThemeColors, storeThemeScript } from "@/lib/theme";
 import { fonts } from "../fonts";
 import "../globals.css";
 
 export const viewport: Viewport = {
+  viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: themeColors.light },
-    { media: "(prefers-color-scheme: dark)", color: themeColors.dark },
+    { media: "(prefers-color-scheme: light)", color: storeThemeColors.light },
+    { media: "(prefers-color-scheme: dark)", color: storeThemeColors.dark },
   ],
 };
 export const generateStaticParams = () => langs.map((lang) => ({ lang }));
@@ -27,9 +28,9 @@ export default async function Layout({ children, params }: LayoutProps<"/[lang]"
   const { lang } = await params;
   if (!isLang(lang)) notFound();
   return (
-    <html lang={lang} dir={lang === "ar" ? "rtl" : "ltr"} className={fonts} suppressHydrationWarning>
-      <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
-      <body>{children}</body>
+    <html lang={lang} dir={lang === "ar" ? "rtl" : "ltr"} className={fonts} data-scroll-behavior="smooth" suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: storeThemeScript }} /></head>
+      <body id="top">{children}</body>
     </html>
   );
 }

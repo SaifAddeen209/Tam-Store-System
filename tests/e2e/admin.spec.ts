@@ -34,6 +34,7 @@ async function buy(page: Page) {
 }
 async function pay(page: Page) {
   const buffer = await sharp({ create: { width: 700, height: 1200, channels: 3, background: "#dfe7dd" } }).png().toBuffer();
+  await page.getByRole("button", { name: "متابعة لإرفاق السند" }).click();
   await page.locator("#file:visible").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer });
   await page.locator("#tx:visible").fill(`TX${Date.now()}`);
   await page.locator("#phone:visible").fill("+967771234567");
@@ -115,7 +116,7 @@ test("a sale goes from receipt to delivery, a move and a renewal", async ({ page
   await expect(customer.getByText(`secret-${label}-B`)).toBeVisible();
 
   await customer.getByRole("button", { name: "تجديد الاشتراك" }).click();
-  await expect(customer.getByRole("heading", { name: "حوّل المبلغ وأرسل السند" })).toBeVisible();
+  await expect(customer.getByRole("heading", { name: "إتمام الدفع" })).toBeVisible();
   await pay(customer);
 
   for (const [path, title] of [["renewals", "التجديد"], ["orders", "الطلبات"], ["products", "المنتجات والأسعار"], ["products/chatgpt", "ChatGPT"], ["wallets", "المحافظ وأسعار الصرف"], ["reports", "الإحصائيات"], ["overview", "الرئيسية"], ["staff", "الموظفون"], ["log", "سجل العمليات"]]) {
