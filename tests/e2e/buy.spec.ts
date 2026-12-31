@@ -152,7 +152,7 @@ test("search, the pay-from choice and the sections work from anywhere", async ({
   await expect(sections).toBeInViewport();
   const bar = page.getByRole("navigation", { name: "التنقل السفلي" });
   const under = async () => { const top = (await page.locator(".bar .top:visible").boundingBox())!; return (await sections.boundingBox())!.y - top.y - top.height; };
-  await expect.poll(under).toBeLessThan(12); // right under the bar at the top
+  await expect.poll(under).toBeLessThan(1); // right under the bar at the top, with the glide there over
   expect(await under()).toBeGreaterThanOrEqual(0); // and not behind it
   await page.getByRole("button", { name: "التعلّم" }).click();
   await expect(page.getByRole("heading", { name: "التعلّم" })).toBeVisible();
@@ -208,7 +208,8 @@ test("every section can be reached by keyboard, and by the end buttons on narrow
   await expect(last).toBeFocused();
   if (info.project.name === "phone") return;
 
-  await page.setViewportSize({ width: 1024, height: 768 });
+  // The home page's row holds them all from 1024 on in Arabic; an upright tablet still needs the buttons.
+  await page.setViewportSize({ width: 768, height: 1024 });
   await page.reload();
   const more = page.getByRole("button", { name: "مزيد من الأقسام" });
   await expect(last).not.toBeInViewport({ ratio: 0.99 });

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-/** The floating bar at the top. Needs the local database with example data: npm run db:demo */
+/** The bar at the top: across the window on the home page, floating on the others. Needs the local database with example data: npm run db:demo */
 const words = {
   ar: { open: "فتح البحث", close: "إغلاق البحث", clear: "مسح البحث", from: "أدفع من", home: "الرئيسية", plans: "الاشتراكات", mine: "طلباتي", theme: "المظهر", results: "نتائج البحث", picks: "اشتراكات مختارة", other: "English" },
   en: { open: "Open search", close: "Close search", clear: "Clear search", from: "I pay from", home: "Home", plans: "Subscriptions", mine: "My orders", theme: "Appearance", results: "Search results", picks: "Selected subscriptions", other: "العربية" },
@@ -18,7 +18,7 @@ const yellow = "rgb(255, 203, 34)", black = "rgb(11, 12, 16)";
 const gap = async (page: Page) => (await box(page.locator(".shelf:visible"))).y - (await bottom(page));
 
 for (const lang of ["ar", "en"] as const) {
-  test(`one capsule, at its size and in its order (${lang})`, async ({ page }) => {
+  test(`one bar, at its size and in its order (${lang})`, async ({ page }) => {
     const w = words[lang];
     const inOrder = async (all: Locator[]) => {
       const at = await Promise.all(all.map(box));
@@ -30,26 +30,37 @@ for (const lang of ["ar", "en"] as const) {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/${lang}`);
-    expect(await box(bar(page))).toEqual({ x: 80, y: 16, width: 1280, height: 76 });
-    expect((await box(page.locator(".hero-in"))).y).toBe(110);
+    expect(await box(bar(page))).toEqual({ x: 0, y: 0, width: 1440, height: 62 });
+    expect((await box(page.locator(".hero-in"))).y).toBe(78);
     await inOrder([logo, nav.getByRole("link", { name: w.home }), nav.getByRole("link", { name: w.plans }), page.locator(".orders-link:visible"), page.locator(".search-box"), from, other, look]);
     const search = await box(page.locator(".search-box"));
     expect(search.height).toBe(44);
     expect(search.width).toBeGreaterThan(400);
     await expect(page.getByRole("button", { name: w.open })).toBeHidden(); // there is room for the field itself
     const here = nav.getByRole("link", { name: w.home });
-    expect([await colour(here, "backgroundColor"), await colour(here, "color")]).toEqual([yellow, black]);
+    // The page you are on has a yellow line under it here, and the yellow ground on the other pages.
+    expect(await here.evaluate((e) => { const s = getComputedStyle(e, "::after"); return [s.backgroundColor, s.height, s.bottom]; })).toEqual([yellow, "3px", "0px"]);
+    expect(await colour(here, "backgroundColor")).toBe("rgba(0, 0, 0, 0)");
     await expect(nav.locator("[aria-current]")).toHaveCount(1);
 
     await page.setViewportSize({ width: 390, height: 844 });
-    expect(await box(bar(page))).toEqual({ x: 12, y: 12, width: 366, height: 64 });
-    expect((await box(page.locator(".hero-in"))).y).toBe(90);
+    expect(await box(bar(page))).toEqual({ x: 0, y: 0, width: 390, height: 56 });
+    expect((await box(page.locator(".hero-in"))).y).toBe(66);
     const open = page.getByRole("button", { name: w.open });
     await inOrder([logo, from, other, look, open]);
     expect(await box(open)).toMatchObject({ width: 44, height: 44 });
     await expect(field(page)).toBeHidden();
     await expect(page.locator(".orders-link:visible")).toHaveCount(0); // the bar at the bottom has it
     await expect(page.locator(".tabbar").getByRole("link", { name: w.mine })).toBeVisible();
+
+    // The other pages keep the floating bar as it was.
+    for (const [width, at, from] of [[1440, { x: 80, y: 16, width: 1280, height: 76 }, 900], [390, { x: 12, y: 12, width: 366, height: 64 }, 844]] as const) {
+      await page.setViewportSize({ width, height: from });
+      await page.goto(`/${lang}/orders`);
+      expect(await box(bar(page))).toEqual(at);
+      const mine = page.locator(".orders-link:visible");
+      if (width === 1440) expect([await colour(mine, "backgroundColor"), await colour(mine, "color")]).toEqual([yellow, black]);
+    }
   });
 }
 

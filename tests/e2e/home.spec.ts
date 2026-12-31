@@ -15,7 +15,7 @@ test("the steps come in order, once, under the products", async ({ page }) => {
   expect(order).toEqual([...order].sort((a, b) => a - b));
   await expect(page.locator("footer")).toHaveCount(1);
   // The picture is decoration: whole, never stretched, and loaded only when it is near.
-  const picture = page.locator(".join-art img");
+  const picture = page.locator("img.join-art");
   await expect(picture).toHaveAttribute("alt", "");
   await expect(picture).toHaveAttribute("loading", "lazy");
   await picture.scrollIntoViewIfNeeded();
@@ -124,12 +124,12 @@ test("the footer stays yellow by day and by night, and the theme is kept", async
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/ar");
   const colour = (css: string) => page.locator(css).evaluate((e) => getComputedStyle(e).backgroundColor);
-  const night = [await colour(".home-foot"), await colour(".join")];
+  const night = [await colour(".home-foot"), await colour(".join-in")];
   await page.getByRole("button", { name: "المظهر" }).click();
   await page.getByRole("menuitemradio", { name: "فاتح" }).click();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   expect(await colour(".home-foot")).toBe(night[0]);
-  expect(await colour(".join")).not.toBe(night[1]);
-  await expect(page.locator(".join .mark svg")).toBeVisible(); // the brush stroke belongs to the light one
+  expect(await colour(".join-in")).not.toBe(night[1]);
+  await expect(page.locator(".hero-in")).toHaveCSS("background-image", /linear-gradient/); // drawn, not a picture for each theme
 });

@@ -252,6 +252,7 @@ test("long names, high prices, fractions and missing prices stay whole at every 
     await page.emulateMedia({ colorScheme: theme });
     await page.goto(`/${lang}`);
     await showAll(page);
+    await page.mouse.move(0, 0); // a card under the pointer is on the move while it is measured
     await page.evaluate(() => document.fonts.ready);
     for (const region of ["ade", "kwd"] as const) {
       await payFrom(page, region);

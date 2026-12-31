@@ -30,8 +30,9 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
   const sold = products.reduce((n, p) => n + p.sold, 0);
   // A ranking of one or two says little, so it waits for a third product.
   const best = products.filter((p) => p.sold > 0).sort((a, b) => b.sold - a.sold).slice(0, 6);
+  // Everything the home page draws in its own way hangs on this name, so no other page can take it up.
   return (
-    <>
+    <div className="home">
       <Header lang={lang} other={lang === "ar" ? "/en" : "/ar"} current="home" regions={viewRegions(regions, lang)} live tabbar />
       <CatalogView
         hero={<Hero lang={lang} />}
@@ -59,6 +60,6 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
       />
       <HomeFooter lang={lang} services={products.length} sold={sold} />
       <BottomNav lang={lang} current="home" />
-    </>
+    </div>
   );
 }
