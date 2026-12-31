@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useDeferredValue, useId, useRef, useState, type ReactNode } from "react";
+import { useDeferredValue, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { dict, type Lang } from "@/lib/i18n";
+import { waveOf } from "@/lib/logos";
 import { convert, format } from "@/lib/money";
 import { CategoryBar } from "./category-bar";
 import { Icon } from "./icons";
@@ -11,6 +12,22 @@ import { setQuery, useQuery } from "./search";
 
 export type Item = { id: string; name: string; category: string; featured: number | null; sold: number; from: number | null; many: boolean; kind: "both" | "shared" | "email" | "none" };
 export type RegionView = { id: string; name: string; symbol: string; decimals: number; rate: number };
+
+/** How wide the display font's letters are, in parts of the letter size. Any other letter counts as 0.72. */
+const widths: [number, string][] = [[1.05, "mW"], [0.95, "wM"], [0.79, "ADHNOQ"], [0.75, "GKUX"], [0.7, "BCEPRZbdhpq0"], [0.65, "SVgknou5689"], [0.61, "FTYaevxy2347"], [0.56, "JLcsz+"], [0.44, "frt-/()1"], [0.32, "Iijl"], [0.28, " .,:;'!|"]];
+/** How wide a name is, so a long one goes in two smaller lines instead of making its row taller. */
+const nameWidth = (name: string) => [...name].reduce((w, c) => w + (widths.find(([, letters]) => letters.includes(c))?.[0] ?? 0.72), 0);
+
+/** The number and its currency, as one text. `--em` is about how wide they are together, so a long one is set a little smaller. */
+function Price({ amount, decimals, symbol }: { amount: number; decimals: number; symbol: string }) {
+  const n = format(amount, decimals, "").trim();
+  const em = [...n].reduce((w, c) => w + (c === "0" ? 0.72 : /\d/.test(c) ? 0.62 : 0.32), 0) + [...symbol].reduce((w, c) => w + (/[A-Z]/.test(c) ? 0.56 : 0.4), 0.28);
+  return (
+    <strong className="price" style={{ "--em": em.toFixed(2) } as CSSProperties}>
+      {n} <span className="unit">{symbol}</span>
+    </strong>
+  );
+}
 
 /** `after` closes the list, inside its width. `below` is the rest of the page, from edge to edge. */
 export function CatalogView({ lang, items, categories, regions, hero, after, below }: {
@@ -69,19 +86,31 @@ export function CatalogView({ lang, items, categories, regions, hero, after, bel
             <div className={picks ? "cards even" : "cards"}>
               {list.map((i) => (
                 <Link key={i.id} className="card" href={`/${lang}/p/${i.id}`}>
-                  <ProductMark id={i.id} name={i.name} />
-                  <bdi className="name">{i.name}</bdi>
-                  <span className="kind">{kinds[i.kind]}</span>
-                  {i.sold > 0 && <span className="sold">{t.sold(i.sold)}</span>}
-                  <span className="cost">
-                    {region && i.from !== null && (
-                      <>
-                        <small>{i.many ? t.from : t.price}</small>{" "}
-                        <strong className="price">{format(convert(i.from, region.rate, region.decimals), region.decimals, region.symbol)}</strong>
-                      </>
-                    )}
+                  <span className="wave" style={{ "--day": `url(${waveOf(i.id)}-light.webp)`, "--night": `url(${waveOf(i.id)}-dark.webp)` } as CSSProperties}>
+                    <ProductMark id={i.id} name={i.name} />
                   </span>
-                  <span className="go">{t.view}</span>
+                  <span className="about">
+                    <bdi className="name" style={{ "--em": nameWidth(i.name).toFixed(2), ...(!/\s/.test(i.name) && { "--least": 0.69 }) } as CSSProperties}>{i.name}</bdi>
+                    <span className="kind">
+                      <span>{i.kind !== "none" && <Icon name={i.kind === "email" ? "mail" : "users"} size={17} />}{kinds[i.kind]}</span>
+                    </span>
+                    {/* Only read out: the picture of the card has no room for it, and the product's page shows it. */}
+                    {i.sold > 0 && <span className="sr">{t.sold(i.sold)}</span>}
+                  </span>
+                  <span className="card-cut" aria-hidden="true" />
+                  <span className="deal">
+                    {i.from !== null && (
+                      <span className="cost">
+                        {region && (
+                          <>
+                            <small>{i.many ? t.from : t.price}</small>{" "}
+                            <Price amount={convert(i.from, region.rate, region.decimals)} decimals={region.decimals} symbol={region.symbol} />
+                          </>
+                        )}
+                      </span>
+                    )}
+                    <span className="go">{t.view}<Icon name="arrow" size={22} className="forward" /></span>
+                  </span>
                 </Link>
               ))}
             </div>

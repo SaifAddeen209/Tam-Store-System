@@ -248,7 +248,6 @@ html:not([data-theme="light"]) .hero-art .on-light, [data-theme="light"] .hero-a
   html[lang="en"] .hero p { font-size: clamp(12px, 3.34vw, 15px); }
   html[lang="en"] .cta { padding-inline: 12px; }
   html[lang="en"] .tabs button { font-size: clamp(11.5px, 3.2vw, 12px); }
-  html[lang="en"] .card .kind { font-size: clamp(12.5px, 3.47vw, 13px); }
 }
 @media (max-width: 359px) {
   .hero p { font-size: 12px; }
@@ -305,37 +304,99 @@ html:not([data-theme="light"]) .hero-art .on-light, [data-theme="light"] .hero-a
 }
 .view-all:hover { background: var(--surface-muted); }
 /* A flex row rather than a grid, so that the picks' short last row can sit in the middle without stretching its cards. */
-.cards { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.cards { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
 .cards.even { justify-content: center; }
+/*
+ * A small ticket: waves in the brand's colour, the logo on a white plate, a cut line, then the price and the way in.
+ * Its parts follow its own width, from the phone's 173px to the wide screen's 286.5px: `--grow` runs from 0px to 113.5px between them.
+ */
 .card {
-  position: relative; display: flex; flex: 0 0 calc((100% - 10px) / 2); flex-direction: column; align-items: center; min-width: 0; padding: 12px 10px 10px;
-  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text-primary); text-align: center; text-decoration: none;
-  box-shadow: var(--card-shadow); transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease), transform 0.2s var(--ease);
+  --paper: #16171b; --edge: #26282e; --dash: #484b52; --pill: #24262c; --pill-text: #d6d8de; --go: var(--tam-yellow); --go-hover: var(--tam-yellow-hover); --go-text: var(--tam-black); --go-arrow: var(--tam-black);
+  --notch: 6px; --grow: clamp(-40px, 100cqi - 173px, 113.5px);
+  position: relative; display: flex; flex: 0 0 calc((100% - 12px) / 2); flex-direction: column; container-type: inline-size; min-width: 0; border-radius: 17px;
+  background: var(--paper); color: var(--text-primary); text-align: center; text-decoration: none;
+  box-shadow: inset 0 0 0 1px var(--edge), var(--card-shadow); transition: box-shadow 0.2s var(--ease), transform 0.2s var(--ease);
 }
-.card:hover { border-color: var(--border-strong); box-shadow: var(--raise); color: var(--text-primary); transform: translateY(-2px); }
+[data-theme="light"] .card { --paper: #fff; --edge: #e9ebef; --dash: #cdd0d6; --pill: #f3f4f6; --pill-text: #505460; --go: #111215; --go-hover: var(--button-primary-hover); --go-text: #fff; --go-arrow: var(--tam-yellow); }
+.card:hover { --edge: var(--border-strong); box-shadow: inset 0 0 0 1px var(--edge), var(--raise); color: var(--text-primary); transform: translateY(-2px); }
 .card:active { transform: none; }
-/* A short gold mark in the corner, by day. */
-[data-theme="light"] .card::before { content: ""; position: absolute; top: 11px; inset-inline-end: 12px; width: clamp(24px, 9.5vw, 38px); height: 4px; border-radius: 4px; background: var(--tam-yellow); }
-/* Bare marks and squares stand in the same slot, so names line up. */
-.card :is(.brand-mark, .app) { height: 54px !important; margin-bottom: 6px; }
-.card .app { width: 54px !important; }
-.brand-mark { display: block; }
-.brand-mark img { display: block; width: auto; height: 100%; }
-html:not([data-theme="light"]) .ink-mark { filter: brightness(0) invert(1); }
-/* By day a logo's white square is the card itself, so only the mark is seen. */
-[data-theme="light"] .card .app { box-shadow: none; }
+.wave {
+  flex: none; display: grid; place-items: center; height: calc(64px + var(--grow) * 0.22907); border-radius: inherit; border-end-start-radius: 9px; border-end-end-radius: 9px;
+  background: #23272e var(--night) center / 100% 100%;
+}
+[data-theme="light"] .wave { background-image: var(--day); }
+/* White by day and by night, so every logo keeps its own colours. */
+.plate {
+  --side: calc(45px + var(--grow) * 0.14097); isolation: isolate; display: grid; place-items: center; width: var(--side); height: var(--side); overflow: hidden; border-radius: 27%;
+  background: linear-gradient(155deg, #fff 45%, #eceef3); box-shadow: 0 5px 12px -3px rgb(0 0 0 / 0.38), inset 0 -3px 3px -1px rgb(40 60 90 / 0.17), inset 0 0 0 1px #fff;
+}
+.plate > img { width: auto; max-width: none; height: calc(var(--side) * 0.7); }
+.plate[data-fit="wide"] > img { width: 82%; height: auto; }
+.plate .app { width: 100% !important; height: 100% !important; border-radius: 0; background: none; color: var(--tam-black); box-shadow: none; }
+.plate[data-fit="white"] .app { mix-blend-mode: multiply; }
+.plate[data-fit="solid"] .app { width: 70% !important; height: 70% !important; border-radius: 22%; }
 .name { display: block; font: 700 16px/1.4 var(--font-display), var(--font-body), sans-serif; overflow-wrap: anywhere; }
-.card .name { font-size: 20px; line-height: 1.3; }
-.card .kind { margin-top: 2px; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
-.cost { display: flex; flex-direction: column; align-items: center; margin-top: auto; padding-top: 3px; line-height: 1.4; }
-.cost small { color: var(--text-secondary); font-size: 13.5px; }
-.cost .price { font-size: 21px; font-weight: 700; line-height: 1.35; white-space: nowrap; }
+/* What a longer name or a wider row adds goes here, so the cut lines of a row stay level. */
+.about { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6.5px 6px 10.5px; }
+/*
+ * A name that is a little too long is set smaller, down to `--least` of its size (lower for one word, which cannot turn).
+ * A longer one takes two lines of 14px on 15px (at the phone's size) in the place of one, so its row is no taller; only a third line adds height.
+ * `--fits` is very large when one line is enough and very negative when not, so each clamp() below picks one end.
+ */
+.card .name {
+  --size: calc(17.5px + var(--grow) * 0.03965); --line: calc(23px + var(--grow) * 0.05286); --room: calc(100cqi - 20px); --small: max(13px, var(--size) * 0.8);
+  --fits: calc((var(--room) - var(--em) * var(--size) * var(--least, 0.886)) * 9999);
+  max-width: min(var(--room), max(var(--em) * var(--small) * 0.95, var(--fits)));
+  margin-block: clamp(var(--line) * -0.174, var(--fits), 0px) clamp(var(--line) * -0.13, var(--fits), 0px);
+  font-size: clamp(var(--small), var(--fits), min(var(--size), var(--room) / var(--em))); line-height: clamp(var(--line) * 0.6522, var(--fits), var(--line)); text-wrap: balance;
+}
+.kind {
+  display: flex; align-items: center; justify-content: center; max-width: 100%; min-height: calc(23px + var(--grow) * 0.03524); padding: 1px calc(9.5px + var(--grow) * 0.031); border-radius: 14px;
+  background: var(--pill); color: var(--pill-text); font-size: calc(13.3px + var(--grow) * 0.01498); font-weight: 600; line-height: 1.4;
+}
+.kind svg { width: 1.17em; height: 1.17em; margin-inline-end: 6.5px; vertical-align: -0.24em; }
+.card-cut { --on: 4px; --off: 3px; flex: none; position: relative; height: 1px; margin: -0.5px calc(var(--notch) + 4px); background: repeating-linear-gradient(90deg, var(--dash) 0 var(--on), transparent var(--on) calc(var(--on) + var(--off))); }
+/* Half circles in the page's colour, bitten out of the edges. */
+.card-cut::before, .card-cut::after { content: ""; position: absolute; top: calc(0.5px - var(--notch)); width: calc(var(--notch) * 2); height: calc(var(--notch) * 2); border-radius: 50%; background: var(--background); box-shadow: inset 0 0 0 1px var(--edge); }
+.card-cut::before { left: calc(var(--notch) * -2 - 4px); clip-path: inset(0 0 0 50%); }
+.card-cut::after { right: calc(var(--notch) * -2 - 4px); clip-path: inset(0 50% 0 0); }
+.deal { flex: none; display: grid; gap: 10px; padding: 7px 11px 10px; }
+.cost { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; column-gap: clamp(5px, 4.63cqi, 8px); min-height: 26px; line-height: 26px; }
+.cost small { color: var(--text-secondary); font-size: clamp(12px, 7.52cqi, 13px); line-height: 1.3; }
+/* The room beside the words before it. */
+.price { --room: 100cqi - 22px - clamp(39px, 25.5cqi, 44px); font-family: var(--font-display), var(--font-body), sans-serif; font-size: clamp(15px, (var(--room)) / var(--em), 19.7px); font-weight: 800; font-variant-numeric: normal; white-space: nowrap; }
+.unit { font: 600 0.74em / 1 var(--font-body), system-ui, sans-serif; }
 .sold { font-size: 13px; color: var(--text-secondary); }
 .go {
-  display: flex; align-items: center; justify-content: center; align-self: stretch; min-height: 44px; margin-top: 8px; border-radius: 12px;
-  background: var(--button-primary); color: var(--button-primary-text); font-size: 15px; font-weight: 700; transition: background-color 0.18s var(--ease);
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding-inline: 4px; border-radius: 12px;
+  background: var(--go); color: var(--go-text); font-size: 14.75px; font-weight: 700; line-height: 1.3; white-space: nowrap; transition: background-color 0.18s var(--ease);
 }
-.card:hover .go { background: var(--button-primary-hover); }
+.go svg { flex: none; width: 21px; height: 21px; color: var(--go-arrow); }
+.card:hover .go { background: var(--go-hover); }
+@container (max-width: 160px) {
+  .about { padding-inline: 4px; }
+  .card .name { --room: calc(100cqi - 12px); }
+  .kind { padding-inline: 5px; font-size: 12px; }
+  .kind svg { margin-inline-end: 3.5px; }
+}
+/* English words are wider: on phones they are set a little smaller and closer. */
+@container (max-width: 205px) {
+  [lang="en"] .about { padding-inline: 4px; }
+  [lang="en"] .kind { padding-inline: 6px; font-size: 12.2px; font-weight: 500; }
+  [lang="en"] .kind svg { margin-inline-end: 4.5px; }
+}
+/* Wide enough for the price beside the button. A price that is still too long takes a line of its own. */
+@container (min-width: 258px) {
+  .about { gap: 5px; padding: 8.5px 12px 16.5px; }
+  .card-cut { --notch: 7px; --on: 5px; --off: 4px; }
+  .deal { --go-w: clamp(126px, 49.92cqi, 143px); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 17px; }
+  .cost { flex: 999 1 auto; flex-direction: column; align-items: flex-start; min-height: 0; line-height: 1.3; }
+  .cost small { font-size: 14px; }
+  .price { --room: 100cqi - 42px - var(--go-w); font-size: clamp(15px, (var(--room)) / var(--em), 22.6px); }
+  .go { flex: 1 0 var(--go-w); min-height: 48px; border-radius: 13px; font-size: 15.35px; }
+  .go svg { width: 23px; height: 23px; }
+}
+@media (forced-colors: active) { .card, .kind, .go { border: 1px solid; } }
 .empty { padding-block: 28px; }
 .empty p { margin-bottom: 14px; font-weight: 600; }
 
@@ -969,16 +1030,7 @@ label.type:hover { border-color: var(--border-strong); }
   .catalog :is(h2, .list-head h1) { font-size: clamp(26px, 2.2vw, 31px); }
   .view-all { font-size: 17px; }
   .cards { gap: 16px; }
-  .card { flex-basis: calc((100% - 32px) / 3); padding: 16px; border-radius: 20px; }
-  [data-theme="light"] .card::before { top: 14px; inset-inline-end: 16px; width: 46px; height: 5px; }
-  .card :is(.brand-mark, .app) { height: 64px !important; margin-bottom: 8px; }
-  .card .app { width: 64px !important; }
-  .card .name { font-size: 22px; }
-  .card .kind { font-size: 14px; }
-  .cost { padding-top: 6px; }
-  .cost small { font-size: 15px; }
-  .cost .price { font-size: 25px; }
-  .go { min-height: 46px; margin-top: 12px; font-size: 16px; }
+  .card { flex-basis: calc((100% - 32px) / 3); border-radius: 19px; }
   .best { margin-top: 56px; }
   .best ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .product-page { grid-template-columns: minmax(0, 1fr) clamp(290px, 30vw, 380px); gap: 28px clamp(24px, 3.4vw, 44px); align-items: start; padding-top: 16px; }
@@ -1124,11 +1176,7 @@ label.type:hover { border-color: var(--border-strong); }
   :root { --gutter: 40px; }
   .hero .hero-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); padding-inline: 40px; border-radius: 32px; }
   .cards { gap: 18px; }
-  .card { flex-basis: calc((100% - 54px) / 4); }
-  .card :is(.brand-mark, .app) { height: 68px !important; }
-  .card .app { width: 68px !important; }
-  .card .name { font-size: 24px; }
-  .cost .price { font-size: 26px; }
+  .card { flex-basis: calc((100% - 54px) / 4); border-radius: 21px; }
 }
 @media (min-width: 1280px) {
   .top { gap: 14px; padding-inline: 27px 17px; }
