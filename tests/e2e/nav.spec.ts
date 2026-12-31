@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-/** The bar at the top: across the window on the home page, floating on the others. Needs the local database with example data: npm run db:demo */
+/** The bar at the top: across the window on the home page, and from a plan to its receipt, floating on the others. Needs the local database with example data: npm run db:demo */
 const words = {
   ar: { open: "فتح البحث", close: "إغلاق البحث", clear: "مسح البحث", from: "أدفع من", home: "الرئيسية", plans: "الاشتراكات", mine: "طلباتي", theme: "المظهر", results: "نتائج البحث", picks: "اشتراكات مختارة", other: "English" },
   en: { open: "Open search", close: "Close search", clear: "Clear search", from: "I pay from", home: "Home", plans: "Subscriptions", mine: "My orders", theme: "Appearance", results: "Search results", picks: "Selected subscriptions", other: "العربية" },
@@ -376,15 +376,15 @@ test("the bar covers no field, message or summary on the product and payment pag
   await page.goto("/ar/p/chatgpt");
   if (info.project.name !== "phone") {
     await go(page, 9999);
-    const slip = await box(page.locator(".slip:visible"));
+    const slip = await box(page.locator(".side:visible"));
     await go(page, 200);
-    expect((await box(page.locator(".slip:visible"))).y).toBeGreaterThanOrEqual(await bottom(page));
+    expect((await box(page.locator(".side:visible"))).y).toBeGreaterThanOrEqual(await bottom(page));
     expect(slip.height).toBeGreaterThan(0);
   }
   await page.getByRole("button", { name: "متابعة إلى الدفع" }).click();
   await expect(page).toHaveURL(/\/order\//);
   await page.getByRole("button", { name: "متابعة لإرفاق السند" }).click();
-  await expect(page.getByRole("region", { name: "إرفاق السند" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "إرفاق السند" })).toBeFocused();
   expect(await scrolled(page)).toBe(0);
   const main = page.locator("main.pay-page:visible");
   await go(page, 9999);

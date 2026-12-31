@@ -36,7 +36,7 @@ export function Toaster({ children }: { children: ReactNode }) {
             <span>{error || done.ok}</span>
             <span className="acts">
               {done.link && (done.link.label === "copy"
-                ? <Copy className="gold" value={done.link.href} label="نسخ الرابط" done="تم النسخ" />
+                ? <Copy className="gold" value={done.link.href} label="نسخ الرابط" done="تم النسخ" failed="تعذّر النسخ" />
                 : <a className="btn gold" href={done.link.href} target="_blank" rel="noreferrer">{done.link.label}</a>)}
               {done.undo && !error && <button type="button" className="btn gold" onClick={back} disabled={busy}>تراجع</button>}
               <button type="button" className="btn ink" onClick={() => setDone(null)}>إغلاق</button>

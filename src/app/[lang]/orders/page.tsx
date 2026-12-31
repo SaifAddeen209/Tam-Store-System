@@ -6,6 +6,7 @@ import { signInGoogle, signOut } from "@/app/actions";
 import { AppIcon } from "@/components/app-icon";
 import { BottomNav } from "@/components/bottom-nav";
 import { Footer, Header } from "@/components/chrome";
+import { Settled } from "@/components/journey";
 import { getUser, loginEnabled } from "@/lib/auth";
 import { deviceTokens } from "@/lib/device";
 import { dict, isLang, type Lang } from "@/lib/i18n";
@@ -60,6 +61,7 @@ async function Orders({ lang, searchParams }: { lang: Lang; searchParams: Props[
         </div>
       ) : (
         <div>
+          <Settled all />
           <p style={{ fontWeight: 600, marginBottom: 14 }}>{t.noOrders}</p>
           <Link className="btn line" href={`/${lang}`}>{t.allPlans}</Link>
         </div>

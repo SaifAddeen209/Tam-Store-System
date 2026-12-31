@@ -3,14 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { lang as rootLang } from "next/root-params";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { renewOrder, reportBroken } from "@/app/actions";
 import { Account } from "@/components/account";
 import { AppIcon } from "@/components/app-icon";
 import { BottomNav } from "@/components/bottom-nav";
 import { Header, WhatsApp } from "@/components/chrome";
 import { Copy } from "@/components/copy";
-import { Icon } from "@/components/icons";
+import { OrderWait, Settled } from "@/components/journey";
+import { HelpCard, HelpLink, JourneyEnd } from "@/components/journey-ends";
 import { PayForm } from "@/components/pay-form";
 import { Refresh } from "@/components/refresh";
 import { getSubscription, type Subscription } from "@/lib/admin/subs";
@@ -21,6 +22,7 @@ import { chatToken, orderToken, readToken } from "@/lib/links";
 import { format } from "@/lib/money";
 import { botName } from "@/lib/notify";
 import { amountDue, canPay, claimOrder, getOrder, getWallets, type Order } from "@/lib/orders";
+import { choiceKey } from "@/lib/plans";
 
 type Props = PageProps<"/[lang]/order/[token]">;
 
@@ -30,14 +32,15 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const lang = await rootLang();
   if (!lang || !isLang(lang)) notFound();
   return (
-    <>
-      <Header lang={lang} current="orders" tabbar />
-      <Suspense fallback={<main className="w wait mute" role="status">{dict[lang].loading}</main>}>
-        <Body lang={lang} params={params} searchParams={searchParams} />
-      </Suspense>
-      <BottomNav lang={lang} current="orders" />
-    </>
+    <Suspense fallback={<OrderWait><Frame lang={lang}><main className="w wait mute" role="status">{dict[lang].loading}</main></Frame></OrderWait>}>
+      <Body lang={lang} params={params} searchParams={searchParams} />
+    </Suspense>
   );
+}
+
+/** The bars around an order that is followed. Paying has its own. */
+function Frame({ lang, children }: { lang: Lang; children: ReactNode }) {
+  return <><Header lang={lang} current="orders" tabbar />{children}<BottomNav lang={lang} current="orders" /></>;
 }
 
 async function Body({ lang, params, searchParams }: { lang: Lang; params: Props["params"]; searchParams: Props["searchParams"] }) {
@@ -53,9 +56,9 @@ async function Body({ lang, params, searchParams }: { lang: Lang; params: Props[
   if (paying) return <Pay lang={lang} order={order} />;
   if (order.status === "delivered") {
     const sub = await getSubscription(order.id);
-    if (sub) return <Delivered lang={lang} order={order} sub={sub} renewOff={(await searchParams).renew === "off"} />;
+    if (sub) return <Frame lang={lang}><Settled /><Delivered lang={lang} order={order} sub={sub} renewOff={(await searchParams).renew === "off"} /></Frame>;
   }
-  return <Track lang={lang} order={order} />;
+  return <Frame lang={lang}><Settled /><Track lang={lang} order={order} /></Frame>;
 }
 
 async function Pay({ lang, order }: { lang: Lang; order: Order }) {
@@ -66,14 +69,29 @@ async function Pay({ lang, order }: { lang: Lang; order: Order }) {
     if (due === null) return [];
     return [{ id: r.id, name: lang === "ar" ? r.nameAr : r.nameEn, due: format(due, r.decimals, lang === "ar" ? r.symbolAr : r.symbolEn) }];
   });
+  const token = orderToken(order.id);
+  const isNew = order.status === "awaiting_payment" && order.kind === "new";
+  // Only a new purchase came from the product's page. The others go back to their order or to the list, and never become a new one.
+  const back = isNew ? { href: `/${lang}/p/${order.productId}`, label: t.trip.toPlan }
+    : order.status === "awaiting_payment" ? { href: `/${lang}/orders`, label: t.trip.toOrders }
+    : { href: `/${lang}/order/${token}`, label: t.trip.toOrder };
+  const { productId: product, delivery, months, price, regionId: region } = order;
+  const ask = `${t.order} T-${order.number}`;
   return (
-    <PayForm
-      lang={lang} token={orderToken(order.id)} regions={regions} wallets={[...wallets]} fixedRegion={order.regionId}
-      summary={{ id: order.productId, product: order.product, type: t.plans[order.delivery].name, duration: order.kind === "replacement" ? t.days(order.termDays / 30) : t.months(order.months) }}
-      needEmail={order.delivery === "email"} phone={order.phone ?? ""} email={order.email ?? ""}
-      canCancel={order.status === "awaiting_payment"} canEdit={order.kind === "new"}
-      support={<WhatsApp lang={lang} className="pay-help" text={`${t.order} T-${order.number}`}><Icon name="headset" />{t.faqAsk}</WhatsApp>}
-    />
+    <div className="home journey">
+      <Header lang={lang} current="orders" />
+      <div className="trip">
+        <PayForm
+          lang={lang} token={token} regions={regions} wallets={[...wallets]} fixedRegion={order.regionId}
+          summary={{ id: order.productId, product: order.product, type: t.plans[order.delivery].name, duration: order.kind === "replacement" ? t.days(order.termDays / 30) : t.months(order.months) }}
+          needEmail={order.delivery === "email"} phone={order.phone ?? ""} email={order.email ?? ""}
+          canCancel={order.status === "awaiting_payment"} canEdit={order.kind === "new"} back={back}
+          pending={isNew ? { product, delivery, months, key: choiceKey({ product, delivery, months, price, region, rate: order.rates.find((r) => r.id === region)?.rate }) } : null}
+          help={<HelpLink lang={lang} text={ask} />} support={<HelpCard lang={lang} text={ask} />}
+        />
+        <JourneyEnd lang={lang} />
+      </div>
+    </div>
   );
 }
 
@@ -129,7 +147,7 @@ function Delivered({ lang, order, sub, renewOff }: { lang: Lang; order: Order; s
           </section>
           <Telegram lang={lang} order={order} on={sub.telegram} />
           <p>{t.saveLink}</p>
-          <Copy className="line" value={null} label={t.copyLink} done={t.copied} />
+          <Copy className="line" value={null} label={t.copyLink} done={t.copied} failed={t.copyFailed} />
           <WhatsApp lang={lang} className="line" text={`${t.order} T-${order.number}`} />
         </div>
       </div>
@@ -222,7 +240,7 @@ function Track({ lang, order }: { lang: Lang; order: Order }) {
             <>
               <Telegram lang={lang} order={order} on={order.telegram} />
               <p>{t.saveLink}</p>
-              <Copy className="gold" value={null} label={t.copyLink} done={t.copied} />
+              <Copy className="gold" value={null} label={t.copyLink} done={t.copied} failed={t.copyFailed} />
             </>
           )}
           <WhatsApp lang={lang} className="line" text={`${t.order} T-${order.number}`} />

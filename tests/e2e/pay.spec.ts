@@ -136,14 +136,14 @@ test("going back and forward keeps the receipt, and another transfer does not ta
   await order(page, { type: "حساب خاص" });
   const [first, second] = await wallets("san");
   await next(page).click();
-  await step(page, "إرفاق السند");
+  await step(page, "السند");
   await attach(page, "my-transfer.png");
   await tx(page).fill("77120458");
   await phone(page).fill("+967 771 234 567");
   await email(page).fill("buyer@example.com");
   await page.getByRole("checkbox").check();
   const kept = async () => {
-    await step(page, "إرفاق السند");
+    await step(page, "السند");
     await expect(page.getByText("my-transfer.png")).toBeVisible();
     await expect(tx(page)).toHaveValue("77120458");
     await expect(phone(page)).toHaveValue("+967 771 234 567");
@@ -152,11 +152,11 @@ test("going back and forward keeps the receipt, and another transfer does not ta
     await expect(page.getByText("فأزلنا صورة السند")).toHaveCount(0);
   };
   await back(page).click();
-  await step(page, "تحويل المبلغ");
+  await step(page, "التحويل");
   await next(page).click();
   await kept();
   await page.goBack(); // the phone's own "back" leaves the step, not the order
-  await step(page, "تحويل المبلغ");
+  await step(page, "التحويل");
   await page.goForward();
   await kept();
   // Changed and changed back: it is still the same transfer.
@@ -250,7 +250,6 @@ test("the receipt's fields say what to write, and the number is copied beside th
   const copy = data.getByRole("button", { name: "نسخ الرقم", exact: true });
   const size = (await copy.boundingBox())!;
   expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(43.5);
-  await expect(data.getByText("نسخ", { exact: true })).toBeVisible({ visible: page.viewportSize()!.width >= 760 });
   await copy.click();
   const done = data.getByRole("button", { name: "تم النسخ", exact: true });
   await expect(done.locator("svg[data-icon=check]")).toBeVisible();
@@ -261,7 +260,7 @@ test("the whole receipt area takes the picture, by touch and by keyboard", async
   await order(page);
   await next(page).click();
   const area = page.locator(".drop:visible");
-  const narrow = page.viewportSize()!.width < 760;
+  const narrow = page.viewportSize()!.width < 880;
   const { width, height } = (await area.boundingBox())!;
   if (narrow) expect(height).toBeLessThanOrEqual(80); // one row, with no second button under it
   await expect(area.getByText("اختر صورة", { exact: true })).toBeVisible({ visible: !narrow });
@@ -273,7 +272,7 @@ test("the whole receipt area takes the picture, by touch and by keyboard", async
     await expect(area.getByText("تغيير الصورة", { exact: true })).toBeVisible();
   };
   for (const [i, [x, y]] of [[5, height / 2], [width - 5, height / 2], [width / 2, 5], [width / 2, height - 5]].entries()) await choose(() => area.click({ position: { x, y } }), `touch-${i}.png`);
-  await back(page).focus();
+  await page.getByRole("button", { name: "تعديل الطلب" }).focus();
   await page.keyboard.press("Tab");
   await expect(file(page)).toBeFocused();
   await choose(() => page.keyboard.press("Enter"), "enter.png");
@@ -341,7 +340,7 @@ test("a wallet withdrawn meanwhile is not paid to, and the customer chooses agai
   await sql`update wallets set active = false where id = ${gone}`;
   await send(page).click();
   await expect(page.getByText("هذه المحفظة لم تعد متاحة. اختر محفظة أخرى.")).toBeVisible();
-  await step(page, "تحويل المبلغ");
+  await step(page, "التحويل");
   await expect(wallet(page, testWallet())).toHaveCount(0);
   await expect(page.getByText("555000555")).toHaveCount(0);
   expect((await saved(id)).status).toBe("awaiting_payment");
@@ -373,7 +372,7 @@ test("a refused receipt is sent anew each time, and a short payment asks for the
     await sql`update orders set status = 'rejected' where id = ${id}`;
     await page.goto(link);
     await page.getByRole("link", { name: "رفع سند جديد" }).click();
-    await expect(page.getByRole("heading", { name: "إتمام الدفع" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "تحويل المبلغ" })).toBeVisible();
     // Money may be on its way, so this order is neither changed nor cancelled from here.
     await expect(page.getByRole("button", { name: "إلغاء الطلب" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "تعديل الطلب" })).toHaveCount(0);
@@ -482,14 +481,14 @@ test("both steps work from the keyboard, and each says its name", async ({ page 
   await page.keyboard.press("Tab");
   await expect(next(page)).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("region", { name: "إرفاق السند" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "إرفاق السند" })).toBeFocused();
   expect(await page.evaluate(() => scrollY)).toBe(0);
   await page.keyboard.press("Tab");
-  await expect(back(page)).toBeFocused();
+  await expect(page.getByRole("button", { name: "تعديل الطلب" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(file(page)).toBeFocused();
   await back(page).press("Enter");
-  await expect(page.getByRole("region", { name: "تحويل المبلغ" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "تحويل المبلغ" })).toBeFocused();
   await expect(wallet(page, second.name)).toBeChecked();
 });
 
@@ -537,5 +536,63 @@ for (const [lang, theme] of [["ar", "dark"], ["ar", "light"], ["en", "dark"], ["
     await page.locator("main:visible").getByRole("button", { name: lang === "ar" ? "إرسال السند" : "Send receipt" }).click(); // with every message shown
     await expect(page.locator("main:visible .error")).toHaveCount(5);
     await look();
+  });
+}
+
+for (const [lang, w] of Object.entries({
+  ar: { copy: "نسخ الرقم", done: "تم النسخ", failed: "تعذّر النسخ", hint: "حدّد الرقم وانسخه يدويًا.", back: "العودة للتحويل" },
+  en: { copy: "Copy number", done: "Copied", failed: "Could not copy", hint: "Select the number and copy it yourself.", back: "Back to the transfer" },
+})) {
+  test(`a number that could not be copied is never said to be copied (${lang})`, async ({ page }) => {
+    const said: string[] = [];
+    page.on("console", (m) => said.push(m.text()));
+    // Both ways to copy obey these two, so that each case can be had in turn.
+    await page.addInitScript(() => {
+      const ways = { first: true, second: false, copied: [] as string[] };
+      Object.assign(window, { ways });
+      Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => { if (!ways.first) throw new DOMException("no", "NotAllowedError"); ways.copied.push(text); } } });
+      document.execCommand = (what: string) => { if (what === "copy" && ways.second) ways.copied.push((document.activeElement as HTMLTextAreaElement).value); return ways.second; };
+    });
+    const allow = (first: boolean, second: boolean) => page.evaluate((now) => { Object.assign((window as unknown as { ways: object }).ways, now); }, { first, second });
+    const copied = () => page.evaluate(() => (window as unknown as { ways: { copied: string[] } }).ways.copied);
+    await order(page, { lang, type: lang === "ar" ? "حساب مشترك" : "Shared account" });
+    const [first, second] = await wallets("san");
+    const button = card(page).getByRole("button");
+    const hint = card(page).getByRole("status");
+    await expect(button).toHaveText(w.copy);
+    await button.click();
+    await expect(button).toHaveText(w.done);
+
+    // The earlier success is not left on another wallet's number, nor on the same number when it fails this time.
+    await pick(page, second.name);
+    await expect(button).toHaveText(w.copy);
+    await allow(false, false);
+    await button.click();
+    await expect(button).toHaveText(w.failed);
+    await expect(hint).toHaveText(w.hint);
+    await expect(card(page).getByText(w.done, { exact: true })).toHaveCount(0);
+    await expect(card(page).locator(".number")).toHaveText(second.number);
+    await expect(button).toBeFocused();
+    // The number itself can be taken by hand, whole, with one press on it.
+    await card(page).locator(".number").click();
+    expect(await page.evaluate(() => getSelection()!.toString().trim())).toBe(second.number);
+    await pick(page, first.name);
+    await expect(button).toHaveText(w.copy); // and the failure is not left on this one either
+    await expect(hint).toHaveCount(0);
+    await button.click();
+    await expect(button).toHaveText(w.failed);
+
+    // The same on the receipt step, and the way back to a real success.
+    await next(page).click();
+    await expect(button).toHaveText(w.failed);
+    await expect(hint).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    expect(await copied()).toEqual([first.number]);
+    await allow(false, true);
+    await button.click();
+    await expect(button).toHaveText(w.done);
+    await expect(hint).toHaveCount(0);
+    expect(await copied()).toEqual([first.number, first.number]);
+    expect(said.join("\n")).not.toContain(first.number);
   });
 }

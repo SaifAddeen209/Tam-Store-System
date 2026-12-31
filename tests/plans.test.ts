@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Option } from "@/lib/catalog";
 import { dict } from "@/lib/i18n";
-import { deliveriesOf, lengthsOf, optionFor } from "@/lib/plans";
+import { choiceKey, deliveriesOf, lengthsOf, optionFor } from "@/lib/plans";
 
 /** Lengths that differ from one type to the other, as the admin panel allows. */
 const uneven: Option[] = [
@@ -22,6 +22,12 @@ describe("the chosen plan", () => {
     expect(optionFor(uneven, { delivery: "email", months: 1 })).toBeNull();
     expect(optionFor(uneven, { delivery: "shared", months: 6 })).toBeNull();
     expect(optionFor([], { delivery: "shared", months: 1 })).toBeNull();
+  });
+  it("is the same choice only with the same product, type, length, price and place to pay from", () => {
+    const one = { product: "chatgpt", delivery: "shared" as const, months: 1, price: 30, region: "san", rate: 140 };
+    expect(choiceKey({ ...one })).toBe(choiceKey(one));
+    const others = [{ product: "claude" }, { delivery: "email" as const }, { months: 3 }, { price: 31 }, { region: "ade" }, { region: null }, { rate: 141 }, { rate: undefined }].map((o) => choiceKey({ ...one, ...o }));
+    expect(new Set([choiceKey(one), ...others]).size).toBe(9);
   });
   it("lists every length once, shortest first, whatever the type", () => {
     expect(lengthsOf(uneven)).toEqual([1, 3, 6]);

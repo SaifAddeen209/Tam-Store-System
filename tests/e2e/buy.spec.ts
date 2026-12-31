@@ -32,9 +32,9 @@ test("a customer buys, sends the receipt and follows the order", async ({ page }
 
   await expect(page.getByRole("heading", { name: "ChatGPT" })).toBeVisible();
   await page.getByText("3 أشهر").first().click();
-  await expect(page.locator("aside:visible")).toContainText("38,250 ر.ي");
+  await expect(page.locator("aside .act:visible")).toContainText("38,250 ر.ي");
   await page.getByText("تفعيل على بريدك").first().click();
-  await expect(page.locator("aside:visible")).toContainText("95,625 ر.ي");
+  await expect(page.locator("aside .act:visible")).toContainText("95,625 ر.ي");
   await noOverflow(page);
   await shot("2-product");
   await page.getByRole("button", { name: "متابعة إلى الدفع" }).click();
@@ -84,7 +84,7 @@ test("English works, and an unpaid order can be cancelled", async ({ page }, inf
   await page.goto("/en/p/netflix");
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   await page.getByRole("button", { name: "Continue to payment" }).click();
-  await expect(page.getByRole("heading", { name: "Complete payment" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Transfer the amount" })).toBeVisible();
   await noOverflow(page);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-7-en-pay.png`, fullPage: true });
   await page.getByRole("button", { name: "Cancel order" }).click();

@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { lang as rootLang } from "next/root-params";
 import { Suspense } from "react";
-import { Footer, Header, WhatsApp } from "@/components/chrome";
-import { Icon } from "@/components/icons";
-import { ProductBanner } from "@/components/product-banner";
+import { Header } from "@/components/chrome";
+import { HelpCard, HelpLink, JourneyEnd } from "@/components/journey-ends";
 import { ProductForm } from "@/components/product-form";
+import { ProductArt, ProductHead } from "@/components/product-head";
 import { getCatalog } from "@/lib/catalog";
 import { dict, isLang } from "@/lib/i18n";
 import { viewRegions } from "@/lib/view";
@@ -37,7 +37,7 @@ export default async function ProductPage(props: Props) {
   const lang = await rootLang();
   if (!lang || !isLang(lang)) notFound();
   return (
-    <Suspense fallback={<><Header lang={lang} current="catalog" /><main className="w wait mute" role="status">{dict[lang].loading}</main></>}>
+    <Suspense fallback={<div className="home journey"><Header lang={lang} current="catalog" /><main className="w wait mute" role="status">{dict[lang].loading}</main></div>}>
       <Body {...props} />
     </Suspense>
   );
@@ -46,14 +46,16 @@ export default async function ProductPage(props: Props) {
 async function Body(props: Props) {
   const { lang, slug, product, tagline, regions } = await load(props);
   return (
-    <>
+    <div className="home journey">
       <Header lang={lang} other={`/${lang === "ar" ? "en" : "ar"}/p/${slug}`} current="catalog" regions={regions} />
-      <ProductForm
-        lang={lang} name={product.name} options={product.options} regions={regions}
-        banner={<ProductBanner lang={lang} id={slug} name={product.name} tagline={tagline} sold={product.sold} />}
-        support={<WhatsApp lang={lang} text={product.name} className="ask"><Icon name="headset" />{dict[lang].faqAsk}</WhatsApp>}
-      />
-      <Footer lang={lang} />
-    </>
+      <div className="trip">
+        <ProductForm
+          lang={lang} id={slug} name={product.name} options={product.options} regions={regions}
+          head={<ProductHead lang={lang} id={slug} name={product.name} tagline={tagline} sold={product.sold} />} art={<ProductArt id={slug} name={product.name} />}
+          help={<HelpLink lang={lang} text={product.name} />} support={<HelpCard lang={lang} text={product.name} />}
+        />
+        <JourneyEnd lang={lang} />
+      </div>
+    </div>
   );
 }

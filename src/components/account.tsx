@@ -27,7 +27,7 @@ export function Account({ lang, token }: { lang: Lang; token: string }) {
       {failed && <p className="error" role="alert">{t.accountGone}</p>}
       {account ? (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 18 }}>
-          <Copy className="ink" value={rows.map(([n, v]) => `${n}: ${v}`).join("\n")} label={t.copyAll} done={t.copied} />
+          <Copy className="ink" value={rows.map(([n, v]) => `${n}: ${v}`).join("\n")} label={t.copyAll} done={t.copied} failed={t.copyFailed} />
           <button type="button" className="btn ink-line" onClick={() => setAccount(null)}>{t.hide}</button>
         </div>
       ) : <button type="button" className="btn ink wide" onClick={show} disabled={busy}>{busy ? t.working : t.show}</button>}

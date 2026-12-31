@@ -296,16 +296,16 @@ test("one button, in reach and clear of the page, at every size", async ({ page 
     await expect(button).toBeInViewport({ ratio: 1 });
     await expect(page.locator(".tabbar:visible")).toHaveCount(0);
     const cards = await page.locator(".type:visible").evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON()));
-    expect(cards[0].top).toBe(cards[1].top); // side by side, the shared account where reading starts
-    expect(cards[0].left > cards[1].left).toBe(path.startsWith("/ar"));
+    expect(cards[1].top).toBeGreaterThanOrEqual(cards[0].bottom + 8); // one under the other, the shared account first
+    expect([cards[1].left, cards[1].width]).toEqual([cards[0].left, cards[0].width]);
     const [plans, slip] = await Promise.all([page.locator(".choose:visible").boundingBox(), page.locator(".checkout:visible").boundingBox()]);
-    if (width >= 760) {
+    if (width >= 880) {
       if (path.startsWith("/ar")) expect(slip!.x + slip!.width).toBeLessThan(plans!.x);
       else expect(slip!.x).toBeGreaterThan(plans!.x + plans!.width);
     } else {
       expect(slip!.y + slip!.height).toBeCloseTo(height, 0);
       await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
-      const last = page.locator(".foot:visible a, .product-form:visible .cancel").last();
+      const last = page.locator(".terms:visible li").last();
       expect((await last.boundingBox())!.y + (await last.boundingBox())!.height).toBeLessThanOrEqual(slip!.y);
     }
   }

@@ -14,3 +14,7 @@ export const deliveriesOf = (options: Option[]) => [...new Set(options.map((o) =
 /** Every length the product is sold for, shortest first, or only those of one kind. */
 export const lengthsOf = (options: Option[], delivery?: Delivery) =>
   [...new Set(options.filter((o) => !delivery || o.delivery === delivery).map((o) => o.months))].sort((a, b) => a - b);
+
+/** One choice as one word: the same product, type and length, paid from the same place at the same price. */
+export const choiceKey = (o: Choice & { product: string; price: number; region: string | null; rate: number | undefined }) =>
+  [o.product, o.delivery, o.months, o.price, o.region, o.rate].join("|");

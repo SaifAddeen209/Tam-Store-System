@@ -29,7 +29,7 @@ export function ShowAccount({ id }: { id: number }) {
         {secret.note && <div className="kv"><dt className="mute">ملاحظة</dt><dd>{secret.note}</dd></div>}
       </dl>
       <div className="acts">
-        <Copy className="line" value={secret.password} label="نسخ كلمة المرور" done="تم النسخ" />
+        <Copy className="line" value={secret.password} label="نسخ كلمة المرور" done="تم النسخ" failed="تعذّر النسخ" />
         <button type="button" className="btn line" onClick={() => setSecret(null)}>إخفاء</button>
       </div>
     </div>

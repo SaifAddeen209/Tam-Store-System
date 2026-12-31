@@ -116,7 +116,7 @@ test("a sale goes from receipt to delivery, a move and a renewal", async ({ page
   await expect(customer.getByText(`secret-${label}-B`)).toBeVisible();
 
   await customer.getByRole("button", { name: "تجديد الاشتراك" }).click();
-  await expect(customer.getByRole("heading", { name: "إتمام الدفع" })).toBeVisible();
+  await expect(customer.getByRole("heading", { name: "تحويل المبلغ" })).toBeVisible();
   await pay(customer);
 
   for (const [path, title] of [["renewals", "التجديد"], ["orders", "الطلبات"], ["products", "المنتجات والأسعار"], ["products/chatgpt", "ChatGPT"], ["wallets", "المحافظ وأسعار الصرف"], ["reports", "الإحصائيات"], ["overview", "الرئيسية"], ["staff", "الموظفون"], ["log", "سجل العمليات"]]) {
