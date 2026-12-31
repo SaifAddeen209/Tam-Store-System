@@ -8,6 +8,7 @@
   --meter: #bd9010; --track: #282b30; --ticket-edge: transparent;
   --join: var(--background); --band: #151619; --band-edge: #24262b; --band-icon: var(--tam-yellow); --rule: #45474d;
   --card-shadow: 0 0 0 0 transparent; --raise: 0 18px 34px -24px rgb(0 0 0 / 0.9); --menu-shadow: 0 22px 44px -18px rgb(0 0 0 / 0.8);
+  --bar-top: max(12px, env(safe-area-inset-top)); --bar: 64px; --bar-gap: 14px; --bar-end: calc(var(--bar-top) + var(--bar)); --bar-shadow: 0 18px 32px -20px rgb(0 0 0 / 0.85); --glow-w: 118px; --glow-at: calc(50% - 32px);
   --radius: 18px; --gutter: 16px; --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 [data-theme="light"] {
@@ -18,11 +19,12 @@
   --meter: #bf8700; --track: #eeeff1; --ticket-edge: #e5e7eb;
   --join: var(--hero-background); --band: #e6e7e9; --band-edge: #e6e7e9; --band-icon: var(--tam-black); --rule: #cfd1d5;
   --card-shadow: 0 1px 2px rgb(16 17 20 / 0.05), 0 10px 24px -18px rgb(16 17 20 / 0.22); --raise: 0 18px 34px -22px rgb(16 17 20 / 0.3); --menu-shadow: 0 22px 44px -20px rgb(16 17 20 / 0.35);
+  --bar-shadow: 0 14px 30px -20px rgb(16 17 20 / 0.2);
 }
 *, *::before, *::after { box-sizing: border-box; }
 [data-theme="light"] { color-scheme: light; }
 html:not([data-theme="light"]) { color-scheme: dark; }
-html { accent-color: var(--accent); scrollbar-color: var(--border-strong) transparent; -webkit-text-size-adjust: 100%; scroll-padding-top: 16px; }
+html { accent-color: var(--accent); scrollbar-color: var(--border-strong) transparent; -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--bar-end) + 16px); }
 body {
   margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--background); color: var(--text-primary);
   font: 400 16px/1.65 var(--font-body), system-ui, sans-serif; font-variant-numeric: tabular-nums;
@@ -67,103 +69,150 @@ a:hover { color: var(--accent-hover); }
 .ink-line:hover { background: #ecebe6; color: var(--tam-black); }
 .paper :focus-visible { outline-color: var(--tam-black); }
 
-/* ---------- Header: two rows on phones and small tablets, one row from 960px ---------- */
-.bar { position: relative; z-index: 4; border-bottom: 1px solid var(--border-soft); }
-/* The hero has an edge of its own. */
-.bar:has(+ main > .hero) { border-bottom-color: transparent; }
-.top {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; grid-template-areas: "logo region orders theme lang" "search search search search search";
-  align-items: center; column-gap: 4px; row-gap: 8px; padding-top: 8px; padding-bottom: 10px;
+/* ---------- Header: one floating bar of glass ---------- */
+/* It stays put while the page moves under it. The room around it lets presses through to the page. */
+.bar {
+  --far: right; --glass: rgb(26 27 32 / 0.84); --glass-edge: rgb(255 255 255 / 0.17); --glass-near: rgb(255 203 34 / 0.095); --glass-far: rgb(255 255 255 / 0.05);
+  --glow: 0.14; --glow-far: 0.07; --chip: rgb(255 255 255 / 0.045); --chip-edge: rgb(255 255 255 / 0.13); --well: #101216; --well-edge: #2a2b31; --well-open: #171816; --well-ring: #c1980f;
+  --chosen: #3a3016; --chosen-ink: var(--tam-yellow);
+  position: sticky; top: 0; z-index: 4; padding: var(--bar-top) max(12px, env(safe-area-inset-right)) var(--bar-gap) max(12px, env(safe-area-inset-left)); pointer-events: none;
 }
+[data-theme="light"] .bar {
+  --glass: rgb(255 255 255 / 0.84); --glass-edge: rgb(75 60 10 / 0.13); --glass-near: rgb(255 203 34 / 0.09); --glass-far: rgb(255 203 34 / 0.045);
+  --glow: 0.28; --glow-far: 0.17; --chip: #fff; --chip-edge: #e1e2e6; --well: #f6f6f8; --well-edge: #e5e6ea; --well-open: #f7f4ed; --well-ring: #eac136;
+  --chosen: #fff5cd; --chosen-ink: var(--tam-black);
+}
+[dir="rtl"] .bar { --far: left; }
+/* A little of the brand's yellow behind each end, more of it at the logo's. */
+.bar::before {
+  content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(var(--glow-w) 104px at calc(50% - var(--glow-at)) -4px, rgb(255 203 34 / var(--glow)), transparent),
+    radial-gradient(var(--glow-w) 104px at calc(50% + var(--glow-at)) -4px, rgb(255 203 34 / var(--glow-far)), transparent);
+}
+[dir="rtl"] .bar::before { transform: scaleX(-1); }
+.top {
+  position: relative; display: flex; align-items: center; gap: 6px; max-width: 1280px; height: var(--bar); margin-inline: auto; padding-inline: 13px 9px;
+  border: 1px solid var(--glass-edge); border-radius: calc(var(--bar) / 2); color: var(--text-primary); pointer-events: auto;
+  background: linear-gradient(to var(--far), var(--glass-near), transparent 26%, transparent 70%, var(--glass-far)), var(--glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); box-shadow: var(--bar-shadow);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .bar { --glass: var(--surface) !important; } }
+@media (prefers-reduced-transparency: reduce) { .bar { --glass: var(--surface) !important; } }
+
 /* The logo's white letters need black behind them by day. The space is the same by night, so nothing moves. */
-.logo { grid-area: logo; justify-self: start; display: flex; align-items: center; min-height: 44px; padding: 5px 9px; border-radius: 12px; }
-.logo img { display: block; width: 62px; height: auto; }
-[data-theme="light"] .logo { background: var(--tam-black); }
-.main-nav { grid-area: nav; display: none; }
-.main-nav a, .orders-link, .lang-link {
-  position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; min-width: 44px; padding-inline: 8px; border-radius: 12px;
+.logo { flex: none; display: flex; align-items: center; min-height: 44px; margin-inline-end: auto; border-radius: 12px; }
+.logo img { display: block; width: 62px; height: auto; padding: 4px 6.5px; border-radius: 11px; }
+[data-theme="light"] .logo img { background: var(--tam-black); }
+.main-nav { flex: none; display: none; }
+.main-nav a, .orders-link {
+  display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; border-radius: 22px;
   color: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; transition: background-color 0.18s var(--ease);
 }
-.main-nav a:hover, .orders-link:hover, .lang-link:hover, .icon-btn:hover { background: var(--surface-muted); color: inherit; }
-:is(.main-nav a, .orders-link)[aria-current]::after { content: ""; position: absolute; inset-inline: 12px; bottom: 3px; height: 3px; border-radius: 3px; background: var(--tam-yellow); }
-html:not([data-theme="light"]) :is(.main-nav a, .orders-link)[aria-current] { color: var(--tam-yellow); }
-.orders-link { grid-area: orders; }
+.icon-btn, .lang-link, .search-open, .orders-link {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--chip-edge); border-radius: 22px;
+  background: var(--chip); color: inherit; text-decoration: none; cursor: pointer; transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease);
+}
+.main-nav a:hover, .orders-link:hover, .lang-link:hover { color: inherit; }
+/* Only for a pointer that can hover: a finger would leave the colour behind after its tap. */
+@media (hover: hover) {
+  :is(.main-nav a, .icon-btn, .lang-link, .orders-link, .region):hover { background: var(--surface-muted); }
+  .search-open:hover { background: var(--tam-yellow-hover); }
+}
+/* The page you are on. */
+.top [aria-current], .top [aria-current]:hover { border-color: var(--tam-yellow); background: var(--tam-yellow); color: var(--tam-black); }
 .orders-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .has-tabbar .orders-link { display: none; }
-.theme-switch { grid-area: theme; position: relative; }
-.lang-link { grid-area: lang; font-size: 15px; }
+.theme-switch { flex: none; position: relative; }
+.lang-link { font-size: 14px; font-weight: 700; line-height: 1; }
+.lang-link svg { display: none; }
 .lang-link .full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* The field: opened by the round button, it takes the place of everything else in the bar. */
 .search-box {
-  grid-area: search; display: flex; align-items: center; gap: 10px; min-width: 0; height: 46px; padding-inline: 14px 4px;
-  border: 1px solid var(--border); border-radius: 14px; background: var(--surface-muted); color: var(--text-secondary);
-  transition: border-color 0.18s var(--ease);
+  flex: 1; display: none; align-items: center; gap: 10px; min-width: 0; height: 46px; padding-inline: 14px 4px;
+  border: 2px solid var(--well-ring); border-radius: 23px; background: var(--well-open); color: var(--text-secondary); transition: border-color 0.18s var(--ease);
 }
-.search-box:hover { border-color: var(--border-strong); }
-.search-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.search-box[data-open] { display: flex; }
 .search-box > svg { flex: none; }
-.search-box input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text-primary); font-size: 16px; outline: none; text-overflow: ellipsis; }
+.search-box input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--text-primary); caret-color: var(--accent); font-size: 16px; outline: none; text-overflow: ellipsis; }
 .search-box input::placeholder { color: var(--text-secondary); opacity: 1; }
 .search-box input::-webkit-search-cancel-button { display: none; }
-.search-box button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; cursor: pointer; }
+.search-box button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.search-open { border: 0; background: var(--tam-yellow); color: var(--tam-black); }
+@media (max-width: 1023px) { .bar .top:has(> .search-box[data-open]) > :not(.search-box, .search-open) { display: none; } }
 
+/* No frame: the flag, the place and an arrow, with the real list unseen over them. The arrow falls to a second, hidden line where there is no room for it. */
 .region {
-  grid-area: region; justify-self: end; position: relative; display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: 46px;
-  padding-inline: 10px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
+  position: relative; flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; column-gap: 7px; min-width: 0; height: 44px; padding-inline: 6px; overflow: hidden; border-radius: 22px;
+  transition: background-color 0.18s var(--ease);
 }
-.region:hover { border-color: var(--border-strong); }
-.region:has(select:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
-.region > svg { flex: none; color: var(--text-secondary); }
-.flag { flex: none; width: 22px; height: auto; border-radius: 3px; box-shadow: 0 0 0 1px rgb(127 127 127 / 0.3); }
-.region-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; line-height: 1.5; }
-.region select { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+.region:has(select:focus-visible) { outline: 3px solid var(--accent); }
+.region > * { flex: none; }
+.region > svg { height: 44px; color: var(--text-secondary); }
+/* A thin line before the buttons. */
+.region + .lang-link { position: relative; margin-inline-start: 8px; }
+.region + .lang-link::before { content: ""; position: absolute; inset-block: 10px; inset-inline-start: -10px; width: 1px; background: var(--chip-edge); }
+.flag { width: 21px; height: auto; border-radius: 3px; box-shadow: 0 0 0 1px rgb(127 127 127 / 0.3); }
+.region-name { display: grid; align-content: center; width: min-content; height: 44px; font-size: 14px; font-weight: 700; line-height: 1.25; }
+.region select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
 
-.icon-btn { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; cursor: pointer; }
+/* The sun by day and the moon by night, also when that is the device's choice. */
 .icon-btn span { display: none; }
-[data-theme-pref="light"] .icon-btn .when-light, [data-theme-pref="dark"] .icon-btn .when-dark,
-[data-theme-pref="system"] .icon-btn .when-system, html:not([data-theme-pref]) .icon-btn .when-system { display: grid; }
+[data-theme="light"] .icon-btn .when-light, html:not([data-theme="light"]) .icon-btn .when-dark { display: grid; }
+.icon-btn .when-dark { color: var(--tam-yellow); }
 .theme-menu {
-  position: absolute; top: calc(100% + 8px); inset-inline-end: 0; z-index: 10; display: grid; gap: 2px; min-width: 190px; padding: 6px;
-  border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--menu-shadow);
+  position: absolute; top: calc(50% + var(--bar) / 2 + 8px); inset-inline-end: 0; z-index: 10; display: grid; gap: 2px; min-width: 190px; padding: 6px;
+  border: 1px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: var(--menu-shadow);
 }
 .theme-menu button {
-  display: flex; align-items: center; gap: 10px; min-height: 44px; width: 100%; padding-inline: 12px; border: 0; border-radius: 10px;
+  display: flex; align-items: center; gap: 10px; min-height: 44px; width: 100%; padding-inline: 12px; border: 0; border-radius: 12px;
   background: none; font-weight: 500; text-align: start; white-space: nowrap; cursor: pointer;
 }
 .theme-menu button:hover, .theme-menu button:focus-visible { background: var(--surface-muted); }
 .theme-menu button:focus-visible { outline-offset: -3px; }
-.theme-menu button[aria-checked="true"] { font-weight: 700; }
+/* The choice in use has its own colour, under the pointer and the keyboard too. The ring alone says where the keyboard is. */
+.theme-menu button[aria-checked="true"] { background: var(--chosen); color: var(--chosen-ink); font-weight: 700; }
 .theme-menu .tick { margin-inline-start: auto; visibility: hidden; }
 .theme-menu [aria-checked="true"] .tick { visibility: visible; }
 
-/* On phones the glass sits at the far end, and gives its place to the clear button once something is typed. */
-@media (max-width: 759px) {
-  .search-box { padding-inline: 14px; }
-  .search-box > svg { order: 1; }
-  .search-box:has(button) { padding-inline-end: 4px; }
-  .search-box:has(button) > svg { display: none; }
-}
 /*
  * Small phones: smaller parts, so the pay-from choice keeps its words.
  * Pages without the bottom bar also carry "My orders" here, so they tighten sooner.
  */
-@media (max-width: 429px) {
-  .bar:not(.has-tabbar) .logo { padding-inline: 6px; }
-  .bar:not(.has-tabbar) .logo img { width: 50px; }
-  .bar:not(.has-tabbar) .top { column-gap: 2px; }
-  .bar:not(.has-tabbar) .region { gap: 6px; padding-inline: 8px; }
-  .bar:not(.has-tabbar) .region > svg { display: none; }
-  .bar:not(.has-tabbar) :is(.orders-link, .icon-btn, .lang-link) { width: 40px; min-width: 40px; padding-inline: 0; }
+@media (max-width: 389px) {
+  .top { gap: 4px; padding-inline: 9px 8px; }
+  .logo img { width: 54px; padding: 4px 5px; }
+  .region { column-gap: 5px; padding-inline: 4px; }
+  .region + .lang-link { margin-inline-start: 6px; }
+  .region + .lang-link::before { inset-inline-start: -8px; }
+}
+@media (max-width: 459px) {
+  .bar:not(.has-tabbar) .top { gap: 4px; padding-inline: 9px 8px; }
+  .bar:not(.has-tabbar) .logo img { width: 54px; padding: 4px 5px; }
+  .bar:not(.has-tabbar) .region { column-gap: 5px; padding-inline: 4px; }
+  .bar:not(.has-tabbar) .region + .lang-link { margin-inline-start: 6px; }
+  .bar:not(.has-tabbar) .region + .lang-link::before { inset-inline-start: -8px; }
+}
+@media (max-width: 389px) {
+  .bar:not(.has-tabbar) .logo img { width: 48px; padding: 4px; }
+  /* The circles are drawn smaller and still pressed as large. */
+  .bar:not(.has-tabbar) :is(.orders-link, .lang-link, .icon-btn) { position: relative; width: 40px; height: 40px; }
+  .bar:not(.has-tabbar) :is(.orders-link, .lang-link, .icon-btn)::after { content: ""; position: absolute; inset: -3px -2px; }
 }
 @media (max-width: 359px) {
-  .w.top { padding-inline: 10px; column-gap: 2px; }
-  .logo, .bar:not(.has-tabbar) .logo { padding-inline: 5px; }
-  .logo img, .bar:not(.has-tabbar) .logo img { width: 46px; }
-  .region, .bar:not(.has-tabbar) .region { gap: 5px; padding-inline: 6px; }
-  .region > svg { display: none; }
+  .top, .bar:not(.has-tabbar) .top { gap: 3px; padding-inline: 8px 7px; }
+  .logo img, .bar:not(.has-tabbar) .logo img { width: 46px; padding: 4px; }
+  .region { column-gap: 4px; }
   .flag { width: 18px; }
   .region-name { font-size: 13px; }
-  .bar:not(.has-tabbar) :is(.orders-link, .icon-btn, .lang-link) { width: 38px; min-width: 38px; }
+  /* No room side by side: the flag goes above its place. */
+  .bar:not(.has-tabbar) .region { flex-direction: column; flex-wrap: nowrap; justify-content: center; row-gap: 2px; min-width: 44px; padding-inline: 2px; }
+  .bar:not(.has-tabbar) .region-name { height: auto; font-size: 12px; line-height: 1.1; text-align: center; }
+  .bar:not(.has-tabbar) .region > svg { display: none; }
+  .bar:not(.has-tabbar) .region + .lang-link { margin-inline-start: 5px; }
+  .bar:not(.has-tabbar) .region + .lang-link::before { inset-inline-start: -5px; }
+  .bar:not(.has-tabbar) :is(.orders-link, .lang-link, .icon-btn) { width: 38px; height: 38px; }
 }
 
 /* ---------- Hero: approved artwork beside real text, in an inset panel ---------- */
@@ -209,10 +258,14 @@ html:not([data-theme="light"]) .hero-art .on-light, [data-theme="light"] .hero-a
 }
 
 /* ---------- Sections and products ---------- */
-/* The negative margin cancels the page's scroll padding, so a jump to the sections lands flush. */
-/* The page scrolls these to its very edge. */
+/* The negative margin cancels the page's scroll padding, so a jump to the sections lands right under the bar. */
 .list, .shelf { scroll-margin-top: -16px; }
-.shelf { position: sticky; top: 0; z-index: 3; background: var(--background); }
+.shelf { position: sticky; top: var(--bar-end); z-index: 3; background: var(--background); }
+/* While the row is stuck, products leave behind it instead of showing again around the bar above. Cut to the list, so what comes before it is not covered. */
+@supports (overflow: clip) {
+  .list { overflow-y: clip; }
+  .shelf::before { content: ""; position: absolute; inset-inline: 0; bottom: 100%; height: var(--bar-end); background: inherit; }
+}
 /* The line under the row is as wide as the products below it. */
 .tabs-bar { display: flex; align-items: center; gap: 8px; background: linear-gradient(var(--border) 0 0) bottom / calc(100% - 2 * var(--gutter)) 1px no-repeat; }
 .shelf .tabs-bar { padding-inline: 0; }
@@ -672,7 +725,10 @@ label.type:hover { border-color: var(--border-strong); }
 }
 /* On phones the store's bottom bar would lie over the payment, so "My orders" goes up to the header. */
 .pay-page + .tabbar-space, .pay-page + .tabbar-space + .tabbar { display: none; }
-@media (max-width: 759px) { .bar.has-tabbar:has(+ .pay-page) .orders-link { display: flex; } }
+@media (max-width: 759px) { .bar.has-tabbar:has(+ .pay-page) .orders-link { display: grid; } }
+/* The page's own colour goes on behind the bar. */
+.bar:has(+ .pay-page) { margin-bottom: calc(-1 * (var(--bar-end) + var(--bar-gap))); }
+.pay-page { border-top: calc(var(--bar-end) + var(--bar-gap)) solid transparent; }
 .pay-in { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 1030px; margin-inline: auto; }
 .pay-head { display: grid; gap: 12px; }
 .pay-head .title { font-size: 25px; line-height: 1.4; }
@@ -882,18 +938,17 @@ label.type:hover { border-color: var(--border-strong); }
 
 /* ---------- Tablets ---------- */
 @media (min-width: 760px) {
-  :root { --gutter: 24px; }
+  :root { --gutter: 24px; --bar-top: max(16px, env(safe-area-inset-top)); --bar: 76px; --bar-gap: 16px; --glow-w: min(34vw, 340px); --glow-at: min(510px, 50% - 13vw); }
   body { font-size: 17px; }
-  .top {
-    grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; grid-template-areas: "logo nav region orders theme lang" "search search search search search search";
-    column-gap: 10px; padding-top: 12px; padding-bottom: 12px;
-  }
-  .logo img { width: 68px; }
+  .bar { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+  .top { gap: 5px; padding-inline: 18px 15px; }
+  .logo { margin-inline-end: 6px; }
+  .logo img { width: 72px; padding: 5px 8px; border-radius: 12px; }
   .main-nav { display: flex; gap: 2px; }
-  .orders-link, .has-tabbar .orders-link { display: flex; }
+  .main-nav a { padding-inline: clamp(10px, 1.6vw, 13px); }
+  .orders-link, .has-tabbar .orders-link { display: flex; width: auto; margin-inline-end: auto; padding-inline: clamp(10px, 1.5vw, 12px); }
+  .orders-link:not([aria-current], :hover) { border-color: transparent; background: none; }
   .orders-link span { position: static; width: auto; height: auto; clip-path: none; }
-  .lang-link .full { position: static; width: auto; height: auto; clip-path: none; }
-  .lang-link .short { display: none; }
   /* The picture's height follows the window, so the first row of products stays on screen. It keeps its shape. */
   .hero { --art: clamp(240px, calc(100vh - 540px), 380px); padding: 2px 16px 0; }
   .hero .hero-in { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); column-gap: 16px; padding-inline: 28px; border-radius: 28px; }
@@ -945,7 +1000,7 @@ label.type:hover { border-color: var(--border-strong); }
   .type-price strong { font-size: clamp(23px, 2.1vw, 29px); }
   .type-price span { font-size: 14px; }
   .slip {
-    position: sticky; top: 20px; display: grid; gap: 16px; padding: 26px 24px 22px; border: 1px solid var(--border); border-top: 5px solid var(--tam-yellow); border-radius: 20px;
+    position: sticky; top: calc(var(--bar-end) + 16px); display: grid; gap: 16px; padding: 26px 24px 22px; border: 1px solid var(--border); border-top: 5px solid var(--tam-yellow); border-radius: 20px;
     background: var(--surface); box-shadow: var(--raise);
   }
   .slip h2 { font-size: 22px; }
@@ -1003,7 +1058,11 @@ label.type:hover { border-color: var(--border-strong); }
   .cut { margin: 24px -30px; }
 }
 
-/* ---------- The header fits in one row ---------- */
+/* Lower windows get a slimmer bar: the first products still end on screen, and a phone held sideways keeps room to read. */
+@media (min-width: 760px) and (max-height: 880px) { :root { --bar-top: max(10px, env(safe-area-inset-top)); --bar: 68px; --bar-gap: 12px; } }
+@media (max-height: 480px) { :root { --bar-top: max(6px, env(safe-area-inset-top)); --bar: 56px; --bar-gap: 10px; } }
+
+/* ---------- Small desktops ---------- */
 @media (min-width: 960px) {
   /* The pay page's two columns. */
   .pay-what, .pay-due { flex: 1 1 0; }
@@ -1046,18 +1105,23 @@ label.type:hover { border-color: var(--border-strong); }
   .pay-sent-number { flex-wrap: wrap; margin-top: 18px; padding-top: 16px; border-top: 1px dashed var(--border-strong); }
   .pay-sent-number p > span { font-size: 14px; }
   .pay-sent .number { font-size: 20px; }
-  .top { display: flex; gap: 10px; min-height: 72px; padding-block: 8px; }
-  .main-nav { flex: none; }
-  .search-box { flex: 1; height: 46px; }
-  .region { flex: none; }
+}
+
+/* ---------- The bar has room for the field ---------- */
+@media (min-width: 1024px) {
+  .top { gap: 8px; padding-inline: 22px 17px; }
+  .orders-link, .has-tabbar .orders-link { margin-inline-end: 6px; }
+  .search-box { display: flex; height: 44px; padding-inline: 15px 3px; border-width: 1px; border-color: var(--well-edge); background: var(--well); }
+  .search-box:hover { border-color: var(--border-strong); }
+  .search-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .search-open { display: none; }
+  .region { flex: none; margin-inline-start: 4px; padding-inline: 8px; }
+  .region-name { width: auto; white-space: nowrap; }
 }
 
 /* ---------- Wide screens ---------- */
 @media (min-width: 1100px) {
   :root { --gutter: 40px; }
-  .top { gap: 14px; }
-  .logo img { width: 76px; }
-  .main-nav a { padding-inline: 12px; }
   .hero .hero-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); padding-inline: 40px; border-radius: 32px; }
   .cards { gap: 18px; }
   .card { flex-basis: calc((100% - 54px) / 4); }
@@ -1067,9 +1131,19 @@ label.type:hover { border-color: var(--border-strong); }
   .cost .price { font-size: 26px; }
 }
 @media (min-width: 1280px) {
-  .main-nav a, .orders-link { font-size: 19px; }
-  .search-box input, .region-name { font-size: 17px; }
-  .search-box > svg, .orders-link svg, .icon-btn svg { width: 24px; height: 24px; }
+  .top { gap: 14px; padding-inline: 27px 17px; }
+  .logo { margin-inline-end: 21px; }
+  .logo img { width: 76px; padding: 5px 9px; }
+  .main-nav { gap: 6px; }
+  .main-nav a, .orders-link { font-size: 18px; }
+  .main-nav a { padding-inline: 21px; }
+  .orders-link, .has-tabbar .orders-link { margin-inline: -12px 5px; padding-inline: 14px; }
+  .region { column-gap: 9px; margin-inline-start: 5px; }
+  .region + .lang-link { margin-inline-start: 5px; }
+  .region + .lang-link::before { inset-inline-start: -14px; }
+  .region-name { font-size: 16px; }
+  .lang-link { display: flex; align-items: center; justify-content: center; gap: 9px; width: auto; min-width: 75px; padding-inline: 13px; font-size: 15px; }
+  .lang-link svg { display: block; }
 }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

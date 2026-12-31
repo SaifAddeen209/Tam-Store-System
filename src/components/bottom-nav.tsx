@@ -9,10 +9,17 @@ const onScroll = (f: () => void) => {
   return () => removeEventListener("scroll", f);
 };
 
+/** Where the sections' row stops while the page moves on: right under the bar at the top. */
+const stop = (shelf: Element) => parseFloat(getComputedStyle(shelf).top) || 0;
+function reached(id: string) {
+  const shelf = document.getElementById(id);
+  return !!shelf && shelf.getBoundingClientRect().top < stop(shelf) + 120;
+}
+
 /** The phone's bar. On the home page it marks "sections" once the list has reached the top. */
 export function BottomNav({ lang, current }: { lang: Lang; current?: "home" | "orders" }) {
   const t = dict[lang];
-  const inList = useSyncExternalStore(onScroll, () => current === "home" && (document.getElementById(`categories-${lang}`)?.getBoundingClientRect().top ?? Infinity) < 120, () => false);
+  const inList = useSyncExternalStore(onScroll, () => current === "home" && reached(`categories-${lang}`), () => false);
   const at = current === "home" && inList ? "sections" : current;
   const number = process.env.NEXT_PUBLIC_WHATSAPP;
   const items: { id: string; name: string; icon: IconName; href: string }[] = [
@@ -28,7 +35,7 @@ export function BottomNav({ lang, current }: { lang: Lang; current?: "home" | "o
     if (!list || !shelf) return;
     e.preventDefault();
     history.replaceState(null, "", id === "home" ? `/${lang}` : `/${lang}#categories-${lang}`);
-    scrollTo({ top: id === "home" ? 0 : list.getBoundingClientRect().top + scrollY - shelf.offsetHeight });
+    scrollTo({ top: id === "home" ? 0 : list.getBoundingClientRect().top + scrollY - shelf.offsetHeight - stop(shelf) });
   }
   return (
     <>

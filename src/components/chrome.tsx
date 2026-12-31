@@ -9,8 +9,8 @@ import { ThemeSwitcher } from "./theme-switcher";
 import logo from "../../public/logo.webp";
 
 /**
- * `other` is this page's address in the other language, when it has one. `regions` shows the pay-from choice,
- * `live` lets the search filter the list as you type, and `tabbar` says the page has the phone's bottom bar.
+ * The floating bar. `other` is this page's address in the other language, when it has one. `regions` shows the pay-from
+ * choice, `live` lets the search filter the list as you type, and `tabbar` says the page has the phone's bottom bar.
  */
 export function Header({ lang, other, current, regions, live = false, tabbar = false }: {
   lang: Lang; other?: string; current?: "home" | "catalog" | "orders"; regions?: { id: string; name: string }[]; live?: boolean; tabbar?: boolean;
@@ -18,7 +18,7 @@ export function Header({ lang, other, current, regions, live = false, tabbar = f
   const t = dict[lang];
   return (
     <header className={tabbar ? "bar has-tabbar" : "bar"}>
-      <div className="w top">
+      <div className="top">
         <Link className="logo" href={`/${lang}`} aria-label={`${t.brand}, ${t.home}`}>
           <Image src={logo} alt="" width={72} loading="eager" />
         </Link>
@@ -26,18 +26,20 @@ export function Header({ lang, other, current, regions, live = false, tabbar = f
           <Link href={`/${lang}`} aria-current={current === "home" ? "page" : undefined}>{t.home}</Link>
           <Link href={`/${lang}#categories-${lang}`} aria-current={current === "catalog" ? "true" : undefined}>{t.subscriptions}</Link>
         </nav>
-        <SearchBox lang={lang} live={live} label={t.search} clear={t.clearSearch} />
-        {regions && <RegionSelect regions={regions.map(({ id, name }) => ({ id, name }))} label={t.payFrom} />}
         <Link className="orders-link" href={`/${lang}/orders`} aria-current={current === "orders" ? "page" : undefined}>
           <Icon name="bag" /><span>{t.myOrders}</span>
         </Link>
-        <ThemeSwitcher labels={{ title: t.theme, ...t.themes }} />
-        {other && (
-          <Link className="lang-link" href={other} lang={lang === "ar" ? "en" : "ar"}>
-            <span className="short">{lang === "ar" ? "En" : "عربي"}</span>{" "}
-            <span className="full">{lang === "ar" ? "English" : "العربية"}</span>
-          </Link>
-        )}
+        <SearchBox lang={lang} live={live} labels={{ field: t.search, clear: t.clearSearch, open: t.openSearch, close: t.closeSearch }}>
+          {regions && <RegionSelect regions={regions.map(({ id, name }) => ({ id, name }))} label={t.payFrom} />}
+          {other && (
+            <Link className="lang-link" href={other} lang={lang === "ar" ? "en" : "ar"}>
+              <Icon name="globe" />
+              <span className="short">{lang === "ar" ? "EN" : "عربي"}</span>{" "}
+              <span className="full">{lang === "ar" ? "English" : "العربية"}</span>
+            </Link>
+          )}
+          <ThemeSwitcher labels={{ title: t.theme, ...t.themes }} />
+        </SearchBox>
       </div>
     </header>
   );

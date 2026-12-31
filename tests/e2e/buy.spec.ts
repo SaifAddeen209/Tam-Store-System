@@ -5,6 +5,11 @@ import sharp from "sharp";
 const picture = () => sharp({ create: { width: 900, height: 1600, channels: 3, background: "#ddd" } }).png().toBuffer();
 const noOverflow = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+/** On phones the search is a button until it is opened. */
+const openSearch = async (page: Page) => {
+  const button = page.getByRole("button", { name: "فتح البحث" });
+  if (await button.isVisible()) await button.click();
+};
 
 test("a customer buys, sends the receipt and follows the order", async ({ page }, info) => {
   const problems: string[] = [];
@@ -19,6 +24,7 @@ test("a customer buys, sends the receipt and follows the order", async ({ page }
   await shot("1-home");
   await page.getByLabel("أدفع من").selectOption("ade");
   await expect(page.getByRole("link", { name: /ChatGPT/ })).toContainText("12,750 ر.ي");
+  await openSearch(page);
   await page.getByLabel("ابحث عن اشتراك").fill("لايوجد");
   await expect(page.getByText("لم نجد اشتراكًا بهذا الاسم.")).toBeVisible();
   await page.getByLabel("ابحث عن اشتراك").fill("chat");
@@ -122,6 +128,7 @@ test("day and night follow the device until the customer chooses", async ({ page
 test("search, the pay-from choice and the sections work from anywhere", async ({ page }, info) => {
   await page.goto("/ar/p/netflix");
   await page.getByLabel("أدفع من").selectOption("ade");
+  await openSearch(page);
   await page.getByLabel("ابحث عن اشتراك").fill("canva");
   await page.getByLabel("ابحث عن اشتراك").press("Enter");
   await expect(page).toHaveURL(/\/ar$/);
@@ -134,17 +141,23 @@ test("search, the pay-from choice and the sections work from anywhere", async ({
   await expect.poll(async () => (await results.boundingBox())!.y - (await sections.boundingBox())!.y).toBeGreaterThan(0);
   await expect(results).toBeInViewport();
   await expect(page.getByRole("link", { name: /Canva/ })).toContainText("ر.ي");
-  await expect(page.getByLabel("أدفع من").filter({ visible: true })).toHaveValue("ade");
+  const from = page.getByLabel("أدفع من").filter({ visible: true });
+  if (info.project.name !== "phone") await expect(from).toHaveValue("ade");
   await page.getByRole("button", { name: "مسح البحث" }).click();
   await expect(page.getByRole("heading", { name: "اشتراكات مختارة" })).toBeVisible();
+  // On phones the open field stands in for the rest of the bar, the pay-from choice with it.
+  if (info.project.name === "phone") await page.getByRole("button", { name: "إغلاق البحث" }).click();
+  await expect(from).toHaveValue("ade");
   await page.getByRole("link", { name: "تصفّح الاشتراكات" }).click();
   await expect(sections).toBeInViewport();
-  await expect.poll(async () => (await sections.boundingBox())!.y).toBeLessThan(12); // flush with the top
+  const bar = page.getByRole("navigation", { name: "التنقل السفلي" });
+  const under = async () => { const top = (await page.locator(".bar .top:visible").boundingBox())!; return (await sections.boundingBox())!.y - top.y - top.height; };
+  await expect.poll(under).toBeLessThan(12); // right under the bar at the top
+  expect(await under()).toBeGreaterThanOrEqual(0); // and not behind it
   await page.getByRole("button", { name: "التعلّم" }).click();
   await expect(page.getByRole("heading", { name: "التعلّم" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Duolingo/ })).toBeVisible();
 
-  const bar = page.getByRole("navigation", { name: "التنقل السفلي" });
   if (info.project.name === "phone") {
     await expect(bar.getByRole("link", { name: "الأقسام" })).toHaveAttribute("aria-current", "location");
     await bar.getByRole("link", { name: "طلباتي" }).click();

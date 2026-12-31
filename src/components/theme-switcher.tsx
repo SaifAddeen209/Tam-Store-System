@@ -23,7 +23,7 @@ function apply(pref: ThemePref) {
   listeners.forEach((f) => f());
 }
 
-/** Light, dark, or whatever the device is set to. The server cannot know which, so the styles pick the button's picture. */
+/** Light, dark, or whatever the device is set to. The button shows the look in use; the server cannot know it, so the styles pick the picture. */
 export function ThemeSwitcher({ labels }: { labels: { title: string } & Record<ThemePref, string> }) {
   const pref = useSyncExternalStore((f) => (listeners.add(f), () => listeners.delete(f)), read, (): ThemePref => "system");
   const [open, setOpen] = useState(false);
@@ -55,7 +55,8 @@ export function ThemeSwitcher({ labels }: { labels: { title: string } & Record<T
   return (
     <div className="theme-switch" ref={box} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
       <button ref={button} type="button" className="icon-btn" aria-haspopup="menu" aria-expanded={open} aria-label={labels.title} title={labels.title} onClick={() => setOpen((o) => !o)}>
-        {choices.map((c) => <span key={c.id} className={`when-${c.id}`}><Icon name={c.icon} size={21} /></span>)}
+        <span className="when-light"><Icon name="sun" size={21} /></span>
+        <span className="when-dark"><Icon name="moon" size={21} /></span>
       </button>
       {open && (
         <div className="theme-menu" role="menu" aria-label={labels.title} onKeyDown={keys}>

@@ -72,7 +72,8 @@ for (const { lang, all, store, mine } of [
     await expect(links.getByRole("link")).toHaveText([all, mine]); // no link to a page that does not exist
     await links.getByRole("link", { name: all }).click();
     const bar = page.locator(".shelf");
-    await expect.poll(async () => Math.abs((await bar.boundingBox())!.y)).toBeLessThan(2);
+    const header = (await page.locator(".bar .top:visible").boundingBox())!;
+    await expect.poll(async () => Math.abs((await bar.boundingBox())!.y - header.y - header.height)).toBeLessThan(2);
     // The list is really there under the bar, not left behind it.
     await expect(page.locator(".list-head h1, .list-head h2").first()).toBeInViewport();
     await expect(page.locator(".card").first()).toBeInViewport();
