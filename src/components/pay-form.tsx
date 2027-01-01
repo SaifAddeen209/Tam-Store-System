@@ -1,4 +1,5 @@
 "use client";
+import { useAwake } from "./use-awake";
 import Image from "next/image";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -35,7 +36,7 @@ async function shrink(file: File): Promise<Blob> {
 
 export type PayRegion = { id: string; name: string; due: string };
 export type PayWallet = { id: number; name: string; number: string; holder: string | null; regions: string[] };
-type Errors = Partial<Record<"file" | "tx" | "phone" | "email", OrderError>>;
+type Errors = Partial<Record<"file" | "tx" | "phone" | "email" | "sure", OrderError>>;
 
 /** How a mobile number looks where the customer pays from. Only an example: any country's number is accepted. */
 const phoneExample: Record<string, string> = {
@@ -43,8 +44,6 @@ const phoneExample: Record<string, string> = {
 };
 
 const never = () => () => {};
-/** False until the page answers to touches. */
-const useAwake = () => useSyncExternalStore(never, () => true, () => false);
 /** The second step has a place of its own in the browser's history, so "back" returns to the first. */
 const inReceipt = () => (history.state as { receipt?: boolean } | null)?.receipt === true;
 
@@ -52,10 +51,14 @@ const inReceipt = () => (history.state as { receipt?: boolean } | null)?.receipt
  * Two steps on one page: transfer the amount, then attach the receipt. Only "send" at the end sends anything.
  * `back` is the page before the first of them, and `pending` is what the order was for while it is new and unpaid.
  */
-export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, needEmail, phone: savedPhone, email: savedEmail, canCancel, canEdit, back, pending, help, support }: {
+export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, needEmail, phone: savedPhone, email: savedEmail, canCancel, canEdit, back, pending, help, support, follow, planEmail }: {
   lang: Lang; token: string; regions: PayRegion[]; wallets: PayWallet[]; fixedRegion: string | null;
   summary: { id: string; product: string; type: string; duration: string }; needEmail: boolean; phone: string; email: string; canCancel: boolean; canEdit: boolean;
   back: { href: string; label: string }; pending: Omit<Pending, "token"> | null; help: ReactNode; support: ReactNode;
+  /** What a renewal or a paid replacement does to the plan the customer has. */
+  follow: { kind: string; lines: string[] } | null;
+  /** The email a renewal goes on with, unless the customer confirms another. */
+  planEmail: string | null;
 }) {
   const t = dict[lang];
   const router = useRouter();
@@ -70,6 +73,7 @@ export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, n
   const [tx, setTx] = useState("");
   const [phone, setPhone] = useState(savedPhone);
   const [email, setEmail] = useState(savedEmail);
+  const [sure, setSure] = useState(""); // the changed email that was confirmed, so that a later change asks again
   const [consent, setConsent] = useState(false);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -137,6 +141,10 @@ export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, n
   if (!okTx(cleanTx(tx))) errors.tx = "tx";
   if (!okPhone(cleanPhone(phone))) errors.phone = "phone";
   if (needEmail && !okEmail(cleanEmail(email))) errors.email = "email";
+  const typed = cleanEmail(email);
+  // One sent with an earlier receipt of this order was confirmed then.
+  const moves = needEmail && planEmail !== null && okEmail(typed) && typed !== planEmail && (canCancel || typed !== savedEmail);
+  if (moves && sure !== typed) errors.sure = "emailChange";
   const left = Object.keys(errors).length;
   const show = (k: keyof Errors) => (tried && errors[k] ? <p className="error" id={`${k}-error`}>{t.errors[errors[k]]}</p> : null);
   const mark = (k: keyof Errors) => (tried && errors[k] ? { "aria-invalid": true, "aria-describedby": `${k}-error` } : {});
@@ -166,7 +174,7 @@ export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, n
     setTried(true);
     setProblem(null);
     if (left || !file) {
-      const first = (["file", "tx", "phone", "email"] as const).find((k) => errors[k]);
+      const first = (["file", "tx", "phone", "email", "sure"] as const).find((k) => errors[k]);
       panel.current?.querySelector<HTMLElement>(`#${first}`)?.focus();
       return;
     }
@@ -180,6 +188,7 @@ export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, n
       data.set("tx", tx);
       data.set("phone", phone);
       data.set("email", needEmail ? email : "");
+      data.set("emailSure", moves && sure === typed ? "1" : "0");
       data.set("consent", consent ? "1" : "0");
       const res = await fetch(`/api/orders/${token}/receipt`, { method: "POST", body: data });
       if (res.ok) {
@@ -229,7 +238,7 @@ export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, n
   const order = (
     <section className="pay-order" aria-label={t.yourOrder}>
       <AppIcon id={summary.id} name={summary.product} size={42} />
-      <p className="pay-what"><strong><bdi>{summary.product}</bdi></strong> <span><span>{summary.type} <span aria-hidden="true">•</span></span> <span>{summary.duration}</span></span></p>
+      <p className="pay-what"><strong><bdi>{summary.product}</bdi></strong> {follow && <b className="pay-kind">{follow.kind}</b>} <span><span>{summary.type} <span aria-hidden="true">•</span></span> <span>{summary.duration}</span></span></p>
       <p className="pay-due"><span>{t.due}</span> <strong>{region.due}</strong></p>
       {canCancel && canEdit && drop("product", "pay-edit", <><Icon name="pencil" size={17} /><span>{t.edit}</span></>)}
     </section>
@@ -245,6 +254,7 @@ export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, n
             <h1 tabIndex={-1}>{t.paySteps[0]}</h1>
             {problem && problem !== "drop" ? <p className="notice" role="alert">{t.errors[problem]}</p> : changed && <p className="pay-note" role="status"><Icon name="info" />{t.transferChanged}</p>}
             {order}
+            {follow && <div className="pay-note pay-follow"><Icon name="info" /><p><strong>{follow.lines[0]}</strong> {follow.lines.slice(1).join(" ")}</p></div>}
             <div className="pay-from">
               <h2><label htmlFor="pay-region">{t.chooseCountry}</label></h2>
               <span className="pay-region">
@@ -304,6 +314,13 @@ export function PayForm({ lang, token, regions, wallets, fixedRegion, summary, n
                     <label className="label" htmlFor="email">{t.yourEmail}</label>
                     <span className="pay-input"><Icon name="mail" /><input className="field" id="email" type="email" dir="ltr" autoComplete="email" maxLength={254} value={email} readOnly={busy} {...mark("email")} onChange={(e) => setEmail(e.target.value)} /></span>
                     {show("email")}
+                    {moves && (
+                      <div className="pay-sure">
+                        <p>{t.emailWas(planEmail)}</p>
+                        <label className="pay-consent"><input id="sure" type="checkbox" checked={sure === typed} disabled={busy} {...mark("sure")} onChange={(e) => setSure(e.target.checked ? typed : "")} /><span>{t.emailSure(typed)}</span></label>
+                        {show("sure")}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

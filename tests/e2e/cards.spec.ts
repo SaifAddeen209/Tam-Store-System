@@ -73,10 +73,14 @@ test.afterAll(async ({ browser }) => {
   }
 });
 
-const card = (page: Page, product: string) => page.locator(`.cards .card[href$="/p/${product}"]`);
+const card = (page: Page, product: string) => page.locator(`.cards .card[href$="/p/${product}"]:visible`);
 const css = (e: Locator, of: string) => e.evaluate((x, p) => getComputedStyle(x).getPropertyValue(p), of);
-const payFrom = (page: Page, region: string) => page.locator(".region select").selectOption(region);
-const showAll = (page: Page) => page.locator(".view-all").click();
+const payFrom = (page: Page, region: string) => page.locator(".region:visible select").selectOption(region);
+const showAll = async (page: Page) => {
+  await page.locator(".view-all").click();
+  await expect(page).toHaveURL(/\/subscriptions$/);
+  await expect(card(page, id("long"))).toBeVisible();
+};
 /** Where a part of the card is, counted from the card's own top left corner. */
 const parts = (e: Locator) => e.evaluate((c) => {
   const k = c.getBoundingClientRect(), o: Record<string, { w: number; h: number; left: number; right: number; mid: number }> = {};
@@ -232,7 +236,6 @@ test("the whole card is one link that shows the keyboard, and reads out what it 
   await expect(first).toBeFocused();
   expect(await css(first, "outline-style")).toBe("solid");
   expect(await css(first, "outline-width")).toBe("3px");
-  await page.locator(".view-all").focus();
   await showAll(page);
   // One sale: said to a screen reader, not drawn, and still on the product's own page.
   const sold = card(page, id("long"));
@@ -247,6 +250,36 @@ test("the whole card is one link that shows the keyboard, and reads out what it 
   await expect(page).toHaveURL(/\/ar\/p\/netflix$/);
 });
 
+test("one long word stays whole on a phone, also in the much wider letters of some devices", async ({ page }) => {
+  for (const lang of ["ar", "en"]) {
+    await page.goto(`/${lang}/subscriptions`);
+    await page.evaluate(() => document.fonts.ready);
+    const one = card(page, id("out")), name = one.locator(".name");
+    await expect(name).toHaveText(oneWord);
+    for (const width of [320, 360, 390, 430]) for (const wide of [0, 11.2]) { // as this computer draws it, and as wide as the widest common bold letters: 11.2 times their size
+      await page.setViewportSize({ width, height: 844 });
+      await name.evaluate((e, ems) => {
+        const own = (e as HTMLElement).style, all = document.createRange();
+        own.letterSpacing = "0";
+        own.whiteSpace = "nowrap";
+        all.selectNodeContents(e);
+        const now = all.getBoundingClientRect().width / parseFloat(getComputedStyle(e).fontSize);
+        own.whiteSpace = "";
+        own.letterSpacing = `${Math.max(0, ems - now) / e.textContent!.length}em`;
+      }, wide);
+      const what = `${lang} ${width} ${wide}`;
+      expect(await nameLines(one), what).toMatchObject({ mids: { length: 1 }, split: [] });
+      expect(parseFloat(await css(name, "font-size")), what).toBeGreaterThanOrEqual(11);
+      const room = await one.evaluate((c) => {
+        const box = c.getBoundingClientRect(), r = document.createRange();
+        r.selectNodeContents(c.querySelector(".name")!);
+        return Math.min(r.getBoundingClientRect().left - box.left, box.right - r.getBoundingClientRect().right);
+      });
+      expect(room, what).toBeGreaterThanOrEqual(3);
+    }
+  }
+});
+
 test("long names, high prices, fractions and missing prices stay whole at every size", async ({ page }) => {
   for (const [lang, theme] of [["ar", "light"], ["en", "dark"]] as const) {
     await page.emulateMedia({ colorScheme: theme });
@@ -259,7 +292,7 @@ test("long names, high prices, fractions and missing prices stay whole at every 
       await expect(card(page, id("long")).locator(".price")).toHaveText({ "ar ade": "37,777,774 ر.ي", "en ade": "37,777,774 YER", "ar kwd": "7,288.888 د.ك", "en kwd": "7,288.888 KWD" }[`${lang} ${region}` as const]);
       for (const width of [320, 390, 430, 768, 1024, 1440]) {
         await page.setViewportSize({ width, height: 844 });
-        const wrong = await page.locator(".cards").evaluate((list) => {
+        const wrong = await page.locator(".cards:visible").evaluate((list) => {
           const found: string[] = [], box = (e: Element) => e.getBoundingClientRect();
           if (document.documentElement.scrollWidth > innerWidth) found.push("the page is too wide");
           for (const c of list.querySelectorAll(".card")) {

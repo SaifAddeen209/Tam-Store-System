@@ -11,6 +11,7 @@ import { chatToken, readChatToken, readToken } from "@/lib/links";
 import { connectBot, flushOutbox, readTelegram, runMinute } from "@/lib/notify";
 import { amountDue, createOrder, getOrder, submitReceipt } from "@/lib/orders";
 import { seal, unseal } from "@/lib/secrets";
+import { standingOf } from "@/lib/standing";
 
 const url = process.env.DATABASE_URL!;
 if (!new URL(url).pathname.endsWith("_test")) throw new Error("These tests erase data: use a database whose name ends in _test");
@@ -163,6 +164,105 @@ describe("subscriptions", () => {
   it("starts from the new activation when renewed late", async () => {
     const { now } = await renewed(35);
     expect(Math.abs(now.ends_at.getTime() - Date.now() - 30 * DAY)).toBeLessThan(10_000);
+  });
+});
+
+describe("what the customer is told", () => {
+  const seen = async (order: string) => (await subs.getSubscriptions([order]))[0];
+  const stands = async (order: string) => standingOf(await seen(order));
+  const receipt = (id: string, over: Partial<Parameters<typeof submitReceipt>[1]> = {}) =>
+    submitReceipt(id, { regionId: "san", walletId: wallet, tx: `TX${10000 + ++n}`, phone: "+967771234567", email: "c@example.com", consent: true, storageKey: `k${Math.random()}`, ...over });
+
+  it("never gives out a banned account, before the customer is moved, and then only the new one", async () => {
+    const a = await account("A"), b = await account("B");
+    const { order, sub: id } = await active(a);
+    const first = await seen(order);
+    expect(standingOf(first)).toBe("ready");
+    await subs.setAccountStatus(boss, a, "banned");
+    expect(await subs.revealToCustomer(order)).toBeNull();
+    const banned = await seen(order);
+    expect(standingOf(banned)).toBe("waiting");
+    expect(banned.version).not.toBe(first.version);
+    await subs.moveOne(boss, id, b, "banned");
+    expect(await stands(order)).toBe("ready");
+    expect(await subs.revealToCustomer(order)).toMatchObject({ password: "pw-B" });
+    expect((await seen(order)).version).not.toBe(first.version);
+  });
+  it("tells a report, a wait, an end and a release apart, and every order of one plan says the same", async () => {
+    const a = await account("A");
+    const { order, sub: id } = await active(a, ago(12));
+    await subs.reportProblem(order);
+    expect(await stands(order)).toBe("problem");
+    await subs.setAccountStatus(boss, a, "banned");
+    expect(await stands(order)).toBe("waiting"); // a missing account comes before a report on it
+    await subs.setAccountStatus(boss, a, "active");
+    const r = await subs.renew(order) as { id: string };
+    expect(await seen(order)).toMatchObject({ openOrder: r.id, openKind: "renewal" });
+    await send(r.id);
+    await accept(r.id);
+    await subs.activate(boss, r.id, { accountId: null, seatNote: "" });
+    const [old, now] = [await seen(order), await seen(r.id)];
+    expect({ ...old, order: "" }).toEqual({ ...now, order: "" });
+    expect(standingOf(old)).toBe("ready");
+    expect(old.openOrder).toBeNull();
+    await sql`update subscriptions set ends_at = now() - interval '1 minute' where id = ${id}`;
+    expect([await stands(order), await stands(r.id)]).toEqual(["ended", "ended"]);
+    await sql`update subscriptions set ends_at = now() + interval '1 day', released_at = now() where id = ${id}`;
+    expect(await stands(order)).toBe("ended");
+  });
+  it("an account is never needed for a plan on the customer's email", async () => {
+    const id = await paid(emailOption);
+    await accept(id);
+    await subs.activate(boss, id, { accountId: null, seatNote: "" });
+    expect(await stands(id)).toBe("ready");
+  });
+  it("offers a paid replacement as its own kind, with a full term, and opens one only", async () => {
+    const { order, sub: id } = await active(await account("A"), ago(12)); // 18 of 30 days left
+    const offer = await subs.offerRestart(boss, id);
+    expect(await seen(order)).toMatchObject({ openOrder: offer.id, openKind: "replacement" });
+    expect(await getOrder(offer.id)).toMatchObject({ kind: "replacement", termDays: 30, price: 12 });
+    expect(await subs.renew(order)).toEqual({ id: offer.id }); // a second follow-up is never made
+    expect(await sql`select 1 from orders where subscription_id = ${id} and kind <> 'new'`).toHaveLength(1);
+  });
+  it("renews from an old order with the phone and email the plan has now", async () => {
+    const id = await paid(emailOption);
+    await accept(id);
+    const { subscriptionId } = await subs.activate(boss, id, { accountId: null, seatNote: "" });
+    const first = await subs.renew(id) as { id: string };
+    expect(await receipt(first.id, { email: "new@example.com", phone: "+966501234567", emailSure: true })).toEqual({ ok: true });
+    await accept(first.id);
+    await subs.activate(boss, first.id, { accountId: null, seatNote: "" });
+    expect(await sub(subscriptionId)).toMatchObject({ customer_email: "new@example.com", customer_phone: "+966501234567" });
+    const again = await subs.renew(id) as { id: string }; // from the first order's link
+    expect(await getOrder(again.id)).toMatchObject({ email: "new@example.com", phone: "+966501234567" });
+    expect(await getOrder(id)).toMatchObject({ email: "c@example.com" }); // the old order keeps its own record
+  });
+  it("chooses the email and the phone of a renewal apart, and keeps the old order's where the plan has none", async () => {
+    const [now, old] = [{ email: "now@example.com", phone: "+966501234567" }, { email: "c@example.com", phone: "+967771234567" }];
+    for (const [email, phone] of [[now.email, null], [null, now.phone], [now.email, now.phone], [null, null]]) {
+      const id = await paid(emailOption);
+      await accept(id);
+      const { subscriptionId } = await subs.activate(boss, id, { accountId: null, seatNote: "" });
+      expect(await getOrder(id)).toMatchObject(old);
+      await sql`update subscriptions set customer_email = ${email}, customer_phone = ${phone} where id = ${subscriptionId}`;
+      const renewal = await subs.renew(id) as { id: string };
+      expect(await getOrder(renewal.id), `email ${email}, phone ${phone}`).toMatchObject({ email: email ?? old.email, phone: phone ?? old.phone });
+    }
+  });
+  it("asks before a renewal goes to another email, once for each, and never for a new order", async () => {
+    const id = await paid(emailOption); // a new order takes any email
+    await accept(id);
+    await subs.activate(boss, id, { accountId: null, seatNote: "" });
+    const r = await subs.renew(id) as { id: string };
+    expect(await receipt(r.id, { email: "typo@example.com" })).toEqual({ error: "emailChange" });
+    expect((await getOrder(r.id))!.status).toBe("awaiting_payment");
+    expect(await sql`select 1 from receipts where order_id = ${r.id}`).toHaveLength(0);
+    expect(await receipt(r.id, { email: "other@example.com", emailSure: true })).toEqual({ ok: true });
+    await decide(boss, await receiptOf(r.id), { kind: "reject", reason: "غير واضح" });
+    expect(await receipt(r.id, { email: "third@example.com" })).toEqual({ error: "emailChange" });
+    expect(await receipt(r.id, { email: "other@example.com" })).toEqual({ ok: true }); // confirmed with the first receipt
+    await decide(boss, await receiptOf(r.id), { kind: "reject", reason: "غير واضح" });
+    expect(await receipt(r.id)).toEqual({ ok: true }); // back to the plan's own
   });
 });
 

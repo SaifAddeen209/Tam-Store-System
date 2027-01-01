@@ -1,23 +1,22 @@
 "use client";
-import Link from "next/link";
+import { useAwake } from "./use-awake";
 import { useRouter } from "next/navigation";
-import { startTransition, useActionState, useEffect, useId, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { startOrder } from "@/app/actions";
 import type { Delivery, Option } from "@/lib/catalog";
 import { dict, type Lang } from "@/lib/i18n";
 import { convert, format } from "@/lib/money";
 import { choiceKey, deliveriesOf, lengthsOf, optionFor, type Choice } from "@/lib/plans";
 import type { RegionView } from "./catalog";
+import { FreshLink } from "./fresh-link";
 import { GoldLines } from "./gold-lines";
 import { Icon } from "./icons";
 import { JourneyTop, onePress } from "./journey";
+import { plansPath } from "./paths";
 import { readPending, setOnItsWay } from "./pending";
 import { useRegion } from "./region";
 
 const typeIcon = { shared: "users", email: "userLock" } as const;
-const never = () => () => {};
-/** False until the page answers to touches. */
-const useAwake = () => useSyncExternalStore(never, () => true, () => false);
 
 /** `head` names the product, `art` is its picture for the summary, and `help` and `support` are two ways to the same person, when the store has one. */
 export function ProductForm({ lang, id, name, options, regions, head, art, help, support }: {
@@ -55,7 +54,7 @@ export function ProductForm({ lang, id, name, options, regions, head, art, help,
     if (state.error) setOnItsWay(false);
   }, [state]);
 
-  const top = <JourneyTop lang={lang} at={1} back={{ href: `/${lang}#categories-${lang}`, label: t.trip.toList }} help={help} />;
+  const top = <JourneyTop lang={lang} at={1} back={{ href: plansPath(lang), label: t.trip.toList, toList: true }} help={help} />;
   if (!choice || !region) {
     return (
       <main className="trip-in product-page">
@@ -64,7 +63,7 @@ export function ProductForm({ lang, id, name, options, regions, head, art, help,
           {head}
           <div className="gone">
             <p className="notice">{t.unavailable}</p>
-            <Link className="btn line" href={`/${lang}#categories-${lang}`}>{t.showEvery}</Link>
+            <FreshLink className="btn line" href={plansPath(lang)}>{t.showEvery}</FreshLink>
           </div>
         </section>
       </main>

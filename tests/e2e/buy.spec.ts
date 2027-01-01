@@ -131,9 +131,9 @@ test("search, the pay-from choice and the sections work from anywhere", async ({
   await openSearch(page);
   await page.getByLabel("ابحث عن اشتراك").fill("canva");
   await page.getByLabel("ابحث عن اشتراك").press("Enter");
-  await expect(page).toHaveURL(/\/ar$/);
+  await expect(page).toHaveURL(/\/ar\/subscriptions$/);
   const results = page.getByRole("heading", { name: "نتائج البحث" });
-  const sections = page.getByRole("group", { name: "الأقسام" });
+  const sections = page.getByRole("group", { name: "الأقسام", exact: true });
   await expect(results).toBeVisible();
   // The results are not left behind the sections bar, and the search stays on screen.
   await expect(page.getByRole("searchbox")).toBeInViewport();
@@ -144,11 +144,14 @@ test("search, the pay-from choice and the sections work from anywhere", async ({
   const from = page.getByLabel("أدفع من").filter({ visible: true });
   if (info.project.name !== "phone") await expect(from).toHaveValue("ade");
   await page.getByRole("button", { name: "مسح البحث" }).click();
-  await expect(page.getByRole("heading", { name: "اشتراكات مختارة" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "كل الاشتراكات" })).toBeVisible();
   // On phones the open field stands in for the rest of the bar, the pay-from choice with it.
   if (info.project.name === "phone") await page.getByRole("button", { name: "إغلاق البحث" }).click();
   await expect(from).toHaveValue("ade");
+  await page.goto("/ar");
+  await expect(page.getByRole("heading", { name: "اشتراكات مختارة" })).toBeVisible();
   await page.getByRole("link", { name: "تصفّح الاشتراكات" }).click();
+  await expect(page).toHaveURL(/\/ar\/subscriptions$/);
   await expect(sections).toBeInViewport();
   const bar = page.getByRole("navigation", { name: "التنقل السفلي" });
   const under = async () => { const top = (await page.locator(".bar .top:visible").boundingBox())!; return (await sections.boundingBox())!.y - top.y - top.height; };
@@ -159,7 +162,7 @@ test("search, the pay-from choice and the sections work from anywhere", async ({
   await expect(page.getByRole("link", { name: /Duolingo/ })).toBeVisible();
 
   if (info.project.name === "phone") {
-    await expect(bar.getByRole("link", { name: "الأقسام" })).toHaveAttribute("aria-current", "location");
+    await expect(bar.getByRole("link", { name: "الاشتراكات" })).toHaveAttribute("aria-current", "page");
     await bar.getByRole("link", { name: "طلباتي" }).click();
     await expect(page.getByRole("heading", { name: "طلباتي" })).toBeVisible();
   } else await expect(bar).toBeHidden();
@@ -170,8 +173,7 @@ test("search, the pay-from choice and the sections work from anywhere", async ({
 });
 
 test("every product with a logo has its picture", async ({ page, request }) => {
-  await page.goto("/ar");
-  await page.getByRole("button", { name: "الكل", exact: true }).click();
+  await page.goto("/ar/subscriptions");
   const pictures = await page.locator(".cards .card img").evaluateAll((all) => all.map((i) => i.getAttribute("src")!));
   expect(pictures.length).toBeGreaterThan(50);
   for (const src of pictures) expect((await request.get(src)).status(), src).toBe(200);
@@ -186,20 +188,21 @@ test("the first plan buttons are on screen, and view all lists everything", asyn
     const box = (await page.locator(".cards .go").nth(i).boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(limit);
   }
-  const sections = page.getByRole("group", { name: "الأقسام" });
-  const viewAll = page.getByRole("button", { name: /^عرض الكل/ });
+  const sections = page.getByRole("group", { name: "الأقسام", exact: true });
+  const viewAll = page.getByRole("link", { name: /^عرض الكل/ });
   const total = Number((await viewAll.textContent())!.match(/\d+/)![0]);
   await viewAll.press("Enter");
-  await expect(page.getByRole("heading", { name: "كل الاشتراكات" })).toBeFocused();
-  await expect(page.locator(".cards .card")).toHaveCount(total);
+  await expect(page).toHaveURL(/\/ar\/subscriptions$/);
+  await expect(page.getByRole("heading", { name: "كل الاشتراكات" })).toBeInViewport();
+  await expect(page.locator(".cards:visible .card")).toHaveCount(total);
   await expect(sections.getByRole("button", { name: "الكل", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("every section can be reached by keyboard, and by the end buttons on narrower screens", async ({ page }, info) => {
   await page.goto("/ar");
-  const sections = page.getByRole("group", { name: "الأقسام" });
+  const sections = page.getByRole("group", { name: "الأقسام", exact: true });
   const first = sections.getByRole("button", { name: "المختارة" });
-  const last = sections.getByRole("button", { name: "البرامج" });
+  const last = sections.getByRole("link", { name: "البرامج" });
   await first.focus();
   for (let i = 0; i < 9; i++) {
     await page.keyboard.press("Tab");

@@ -35,11 +35,14 @@ test("the sizes agreed for a computer, in Arabic", async ({ page }) => {
 test("the sizes agreed for a phone, in Arabic", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await ready(page, "/ar");
+  // Without a support number the FAQ omits the 39px contact row and its 4px margin.
+  const hasSupport = (await page.locator('.tabbar a[href^="https://wa.me/"]').count()) > 0;
+  await expect(page.locator(".faq-ask")).toHaveCount(hasSupport ? 1 : 0);
   await sizes(page, {
     ".bar": [0, 0, 390, 56], ".logo img": [null, null, 53, null],
     ".hero-in": [16, 66, 358, 134], ".hero-art": [null, null, 188, 63], ".hero .cta": [null, null, 138, 39],
     ".shelf": [0, 200, 390, 57], ".cards": [16, 299, 358, null], ".card": [null, 299, 173, 228],
-    ".join-in": [16, null, 358, 182], ".perks": [null, null, null, 50], ".faq": [null, null, null, 233], ".home-foot": [0, null, 390, 154], ".tabbar": [0, null, 390, 55],
+    ".join-in": [16, null, 358, 182], ".perks": [null, null, null, 50], ".faq": [null, null, null, hasSupport ? 233 : 190], ".home-foot": [0, null, 390, 154], ".tabbar": [0, null, 390, 55],
   });
   near((await at(page, ".join-in")).y - (await at(page, ".cards")).end, 24, "products to steps", 0.6);
   for (const [css, size] of [[".hero h1", 19.3], [".hero p", 12.65], [".list-head h2", 17.2]] as const) near(await font(page, css), size, css, 0.1);
@@ -123,10 +126,10 @@ test("what is drawn small is still pressed as 44, in both languages", async ({ p
 test("a section is chosen from its row, marked there, and the row stays under the bar", async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await ready(page, "/ar");
+  const picks = await page.locator(".card").count();
+  await ready(page, "/ar/subscriptions");
   const row = page.locator(".tabs");
   const all = row.getByRole("button", { name: "الكل", exact: true }), video = row.getByRole("button", { name: "الترفيه" });
-  const picks = await page.locator(".card").count();
-  await all.click();
   await expect(all).toHaveAttribute("aria-pressed", "true");
   await expect(row.locator('[aria-pressed="true"]')).toHaveCount(1);
   expect(await page.locator(".card").count()).toBeGreaterThan(picks);
@@ -147,14 +150,14 @@ test("a section is chosen from its row, marked there, and the row stays under th
 
 test("going through the stuck row with the keyboard does not move the page", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await ready(page, "/ar");
-  await page.getByRole("link", { name: "تصفّح الاشتراكات" }).click();
+  await ready(page, "/ar/subscriptions");
+  await page.evaluate(() => scrollTo({ top: 400, behavior: "instant" }));
   const top = () => page.evaluate(() => Math.round(scrollY));
   await expect.poll(async () => { const b = await at(page, ".bar"), s = await at(page, ".shelf"); return Math.abs(s.y - b.end); }).toBeLessThan(1);
   const start = await top();
   expect(start).toBeGreaterThan(100);
   await page.locator(".tabs button").first().evaluate((e) => (e as HTMLElement).focus({ preventScroll: true }));
-  for (let i = 1; i < 10; i++) {
+  for (let i = 1; i < 9; i++) {
     await page.keyboard.press("Tab");
     await expect(page.locator(".tabs button").nth(i)).toBeFocused();
     expect(await top()).toBe(start);
@@ -166,8 +169,9 @@ test("the numbers in the footer come from the shop, and each reads with its word
   const line = page.locator(".hf-end dl > div");
   const services = line.filter({ hasText: "خدمة رقمية" });
   const count = Number((await services.locator("dd").innerText()).replace(/\D/g, ""));
-  await page.locator(".tabs").getByRole("button", { name: "الكل", exact: true }).click();
   expect(count).toBeGreaterThan(0);
+  await ready(page, "/ar/subscriptions");
+  expect(Number((await services.locator("dd").innerText()).replace(/\D/g, ""))).toBe(count);
   expect(count).toBe(await page.locator(".card").count());
   for (const one of await line.all()) {
     const [words, number] = [(await one.locator("dt").boundingBox())!, (await one.locator("dd").boundingBox())!];
@@ -200,5 +204,76 @@ test("on a phone the bar at the bottom marks the place with a line, and covers n
       const marker = getComputedStyle(el, "::before");
       return [marker.backgroundColor, marker.height, marker.top];
     })).toEqual(["rgb(255, 203, 34)", "3px", "0px"]);
+  }
+});
+
+/** The least room between what is in a button and its sides. */
+const inside = (e: Element) => {
+  const box = e.getBoundingClientRect(), parts = [...e.children].map((c) => c.getBoundingClientRect());
+  return Math.min(...parts.flatMap((r) => [r.left - box.left, box.right - r.right]));
+};
+
+for (const fonts of ["with the store's letters", "while they have not arrived"]) {
+  test(`English keeps its sizes on phones, ${fonts}`, async ({ page }) => {
+    if (fonts !== "with the store's letters") await page.route("**/*.woff2*", (r) => r.abort());
+    await ready(page, "/en");
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      const [cta, art] = [await at(page, ".hero .cta"), await at(page, ".hero-art")];
+      expect(art.x - (cta.x + cta.width), `${width}: the button and the picture`).toBeGreaterThanOrEqual(-4); // the drawing starts 8px inside its canvas
+      expect(art.width, `${width}: the picture`).toBeGreaterThan(100);
+      // Every badge fills one line, so all the cards are as tall as each other.
+      const cards = await page.locator(".card").evaluateAll((all) => all.map((c) => [c.getBoundingClientRect().height, c.querySelector(".kind")!.getBoundingClientRect().height].map((n) => Math.round(n))));
+      const kinds = [...new Set(cards.map(([, kind]) => kind))];
+      expect(kinds, `${width}: one line in a badge`).toHaveLength(1);
+      expect(kinds[0], `${width}: one line in a badge`).toBeLessThanOrEqual(25);
+      if (width === 390) expect(new Set(cards.map(([height]) => height))).toEqual(new Set([228]));
+      // The button's touch area reaches past its edge, so its words and arrow are measured instead.
+      expect(await page.locator(".hero .cta").evaluate(inside), `${width}: the button's words`).toBeGreaterThanOrEqual(4);
+      for (const css of [".go", ".view-all", ".tabbar a:nth-child(2)", ".tabbar a:nth-child(3)"]) {
+        expect(await page.locator(css).first().evaluate((e) => e.scrollWidth <= e.clientWidth), `${width}: ${css} is cut`).toBe(true);
+      }
+      const gap = await page.locator(".tabbar a span").evaluateAll((all) => { const r = all.map((e) => e.getBoundingClientRect()); return Math.min(...r.slice(1).map((b, i) => b.left - r[i].right)); });
+      expect(gap, `${width}: the words at the bottom`).toBeGreaterThanOrEqual(2);
+      for (const [region, name] of [["sar", width < 360 ? "KSA" : "Saudi Arabia"], ["bhd", "Bahrain"], ["san", "Sanaa"]]) {
+        await page.locator(".region select").selectOption(region);
+        const face = page.locator(".region-name");
+        expect((await face.innerText()).trim(), `${width}: ${region}`).toBe(name);
+        const room = await face.evaluate((e) => {
+          const words = document.createRange(), box = e.parentElement!.getBoundingClientRect();
+          words.selectNodeContents([...e.children].find((c) => c.getClientRects().length)!);
+          const r = words.getBoundingClientRect();
+          return { lines: new Set([...words.getClientRects()].map((x) => Math.round(x.top))).size, out: Math.max(box.left - r.left, r.right - box.right) };
+        });
+        expect(room.lines, `${width}: ${region} on one line`).toBe(1);
+        expect(room.out, `${width}: ${region} is whole`).toBeLessThanOrEqual(0);
+      }
+    }
+  });
+  test(`the Arabic button has its size, ${fonts}`, async ({ page }) => {
+    if (fonts !== "with the store's letters") await page.route("**/*.woff2*", (r) => r.abort());
+    await ready(page, "/ar");
+    for (const [width, wanted] of [[390, 138], [1440, 177]]) {
+      await page.setViewportSize({ width, height: 844 });
+      const cta = page.locator(".hero .cta");
+      near((await cta.boundingBox())!.width, wanted, `${width}`, 0.6);
+      expect(await cta.evaluate(inside)).toBeGreaterThanOrEqual(4);
+    }
+  });
+}
+
+test("the country beside its flag stays on one line on a product's page, where the bar also holds the orders", async ({ page }) => {
+  for (const lang of ["en", "ar"]) {
+    await ready(page, `/${lang}/p/chatgpt`);
+    const region = page.locator(".region:visible");
+    for (const width of [360, 375, 390, 402, 412, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const id of ["sar", "san", "bhd"]) {
+        await region.locator("select").selectOption(id);
+        const apart = await region.evaluate((e) => { const [flag, name] = [".flag", ".region-name"].map((s) => e.querySelector(s)!.getBoundingClientRect()); return Math.abs(flag.y + flag.height / 2 - name.y - name.height / 2); });
+        expect(apart, `${lang} ${width} ${id}`).toBeLessThan(3);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${lang} ${width}`).toBeLessThanOrEqual(0);
+    }
   }
 });

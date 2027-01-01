@@ -9,7 +9,7 @@ import { site, tellTeam } from "./notify";
 export type Status =
   | "awaiting_payment" | "reviewing" | "rejected" | "underpaid" | "activating" | "delivered" | "cancelled" | "expired";
 export type OrderError =
-  | "option" | "limit" | "state" | "expired" | "wallet" | "email" | "tx" | "phone" | "file" | "fileType" | "fileSize";
+  | "option" | "limit" | "state" | "expired" | "wallet" | "email" | "emailChange" | "tx" | "phone" | "file" | "fileType" | "fileSize";
 export type Wallet = { id: number; name: string; number: string; holder: string | null; regions: string[] };
 export type Order = {
   id: string; number: number; status: Status; productId: string; product: string; delivery: Delivery; months: number;
@@ -101,7 +101,12 @@ export function amountDue(order: Pick<Order, "price" | "rates" | "status" | "reg
 
 export type ReceiptInput = {
   regionId: string; walletId: number; tx: string; phone: string; email: string; consent: boolean; storageKey: string;
+  /** The customer said that the plan goes on with another email than it has now. */
+  emailSure?: boolean;
 };
+
+/** An email that came with an earlier receipt of this order was confirmed then. */
+export const agreedEmail = (order: Pick<Order, "status" | "email">, email: string) => order.status !== "awaiting_payment" && order.email === email;
 
 /** Records a receipt and moves the order to review. Sending twice records one. */
 export async function submitReceipt(id: string, input: ReceiptInput): Promise<{ ok: true } | { error: OrderError }> {
@@ -111,6 +116,10 @@ export async function submitReceipt(id: string, input: ReceiptInput): Promise<{ 
     if (order.status === "expired") return { error: "expired" };
     if (!canPay(order.status)) return { error: "state" };
     if (order.delivery === "email" && !input.email) return { error: "email" };
+    if (!input.emailSure && order.delivery === "email" && order.kind === "renewal") {
+      const [now] = await tx<{ email: string | null }[]>`select s.customer_email as email from orders o join subscriptions s on s.id = o.subscription_id where o.id = ${id}`;
+      if (now?.email && input.email !== now.email && !agreedEmail(order, input.email)) return { error: "emailChange" };
+    }
     const due = amountDue(order, input.regionId);
     const [wallet] = await tx`
       select 1 from wallets where id = ${input.walletId} and active and ${input.regionId} = any(region_ids)`;

@@ -207,7 +207,7 @@ test("results found from another page are there with their word, and again on th
   if (phone) await page.getByRole("button", { name: t.open }).click();
   await field(page).fill("canva");
   await field(page).press("Enter");
-  await expect(page).toHaveURL(/\/ar$/);
+  await expect(page).toHaveURL(/\/ar\/subscriptions$/);
   const results = page.getByRole("heading", { name: t.results });
   const shown = async () => {
     await expect(results).toBeVisible();
@@ -220,11 +220,11 @@ test("results found from another page are there with their word, and again on th
   if (phone) await expect(field(page)).toBeHidden();
   else await expect(field(page)).toHaveValue("");
   await page.goBack();
-  await expect(page).toHaveURL(/\/ar$/);
+  await expect(page).toHaveURL(/\/ar\/subscriptions$/);
   await shown();
   if (!phone) return;
   await page.getByRole("button", { name: t.close }).click();
-  await expect(page.getByRole("heading", { name: t.picks })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "كل الاشتراكات" })).toBeVisible();
 });
 
 test("typing from far down the page brings the results into view", async ({ page }, info) => {
@@ -328,8 +328,7 @@ test("the pay-from choice changes the prices and goes along to the other languag
   await expect(card.filter({ visible: true })).toContainText("AED");
 });
 
-test("the bar stays while the page moves, and every way to the sections stops right under it", async ({ page }, info) => {
-  const phone = info.project.name === "phone";
+test("the bar stays while the page moves, and the sections stop right under it", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const landed = async (what: string) => {
     await expect.poll(async () => Math.abs(await gap(page)), what).toBeLessThan(1.5);
@@ -344,6 +343,7 @@ test("the bar stays while the page moves, and every way to the sections stops ri
   }
   await go(page, 0);
   await page.getByRole("link", { name: "تصفّح الاشتراكات" }).click();
+  await expect(page).toHaveURL(/\/ar\/subscriptions$/);
   await landed("the hero's button");
   // While the row is stuck, no product shows again beside or above the bar.
   const list = await scrolled(page);
@@ -353,27 +353,10 @@ test("the bar stays while the page moves, and every way to the sections stops ri
     const above = await page.evaluate(() => [0.2, 0.3, 0.7, 0.8].flatMap((x) => [3, 8].map((y) => !!document.elementFromPoint(innerWidth * x, y)?.closest(".card"))));
     expect(above, `${on}`).not.toContain(true);
   }
-  if (phone) {
-    for (const y of [0, 1500]) {
-      await go(page, y);
-      await page.locator(".tabbar").getByRole("link", { name: "الأقسام" }).click();
-      await landed(`the bar at the bottom, from ${y}`);
-      await expect(page.locator(".tabbar").getByRole("link", { name: "الأقسام" })).toHaveAttribute("aria-current", "location");
-    }
-  } else {
-    await go(page, 0);
-    await page.locator(".main-nav").getByRole("link", { name: t.plans }).click();
-    await landed("the bar's own link");
-    await page.goto("/ar/p/chatgpt");
-    await page.locator(".main-nav:visible").getByRole("link", { name: t.plans }).click();
-    await expect(page).toHaveURL(/\/ar#categories-ar$/);
-    await landed("the bar's link, from a product");
-  }
-  await page.goto("/ar/orders");
-  await page.goto("/ar#categories-ar");
-  await landed("the address itself");
+  const card = page.locator(".card:visible").nth(8);
+  await card.scrollIntoViewIfNeeded();
   const y = await scrolled(page);
-  await page.locator(".card").first().click();
+  await card.click();
   await expect(page).toHaveURL(/\/p\//);
   await expect.poll(() => scrolled(page)).toBe(0);
   await page.goBack();

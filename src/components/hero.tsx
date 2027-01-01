@@ -1,7 +1,9 @@
 import Image from "next/image";
 import { dict, type Lang } from "@/lib/i18n";
+import { FreshLink } from "./fresh-link";
 import { GoldLines } from "./gold-lines";
 import { Icon } from "./icons";
+import { plansPath } from "./paths";
 import icons from "../../public/hero/hero-icons.webp";
 
 /** One picture with a clear ground serves both themes; the panel, its glow and its lines are drawn by the styles. */
@@ -20,7 +22,7 @@ export function Hero({ lang }: { lang: Lang }) {
             </span>
           </h1>
           <p>{t.heroText}</p>
-          <a className="btn cta" href={`#categories-${lang}`}>{t.browse}<Icon name="arrow" className="forward" /></a>
+          <FreshLink className="btn cta" href={plansPath(lang)}><span>{t.browse}</span><Icon name="arrow" className="forward" /></FreshLink>
         </div>
         <Image className="hero-art" src={icons} alt={t.heroArt} sizes="(min-width: 1100px) 473px, (min-width: 760px) 40vw, 188px" loading="eager" fetchPriority="high" />
       </div>

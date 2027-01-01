@@ -241,7 +241,7 @@ test("a product that is out of stock, or has no price yet, cannot be ordered", a
     await expect(page.locator("main:visible")).toContainText("غير متوفر الآن");
     await expect(payButton(page)).toHaveCount(0);
     await expect(page.locator("main:visible")).not.toContainText("ر.ي");
-    await expect(page.getByRole("link", { name: "عرض كل الاشتراكات" })).toHaveAttribute("href", "/ar#categories-ar");
+    await expect(page.getByRole("link", { name: "عرض كل الاشتراكات" })).toHaveAttribute("href", "/ar/subscriptions");
   }
 });
 

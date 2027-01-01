@@ -6,15 +6,17 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { renewOrder, reportBroken } from "@/app/actions";
 import { Account } from "@/components/account";
-import { CustomerFrame, LoadingOrders, OrderSummary } from "@/components/customer";
+import { CustomerFrame, followNote, LoadingOrders, OrderSummary, termOf } from "@/components/customer";
+import { FreshLink } from "@/components/fresh-link";
 import { Icon } from "@/components/icons";
 import { Header, WhatsApp } from "@/components/chrome";
 import { Copy } from "@/components/copy";
 import { OrderWait, Settled } from "@/components/journey";
 import { HelpCard, HelpLink, JourneyEnd } from "@/components/journey-ends";
+import { plansPath } from "@/components/paths";
 import { PayForm } from "@/components/pay-form";
 import { Refresh } from "@/components/refresh";
-import { getSubscription, type Subscription } from "@/lib/admin/subs";
+import { getSubscriptions, type Subscription } from "@/lib/admin/subs";
 import { getUser } from "@/lib/auth";
 import { addDays, daysUntil, showDate } from "@/lib/dates";
 import { dict, isLang, type Lang } from "@/lib/i18n";
@@ -23,6 +25,7 @@ import { format } from "@/lib/money";
 import { botName } from "@/lib/notify";
 import { amountDue, canPay, claimOrder, getOrder, getWallets, type Order } from "@/lib/orders";
 import { choiceKey } from "@/lib/plans";
+import { standingOf } from "@/lib/standing";
 
 type Props = PageProps<"/[lang]/order/[token]">;
 
@@ -54,18 +57,19 @@ async function Body({ lang, params, searchParams }: { lang: Lang; params: Props[
     if (user) await claimOrder(order.id, user.id);
   }
   const paying = order.status === "awaiting_payment" || (canPay(order.status) && (await searchParams).step === "pay");
-  if (paying) return <Pay lang={lang} order={order} />;
-  const sub = order.status === "delivered" ? await getSubscription(order.id) : null;
+  const [sub] = order.status === "delivered" || order.kind !== "new" ? await getSubscriptions([order.id]) : [];
+  if (paying) return <Pay lang={lang} order={order} sub={sub} />;
+  const next = order.status === "delivered" && sub?.openOrder ? await getOrder(sub.openOrder) : null;
   return (
     <CustomerFrame lang={lang} other={`/${lang === "ar" ? "en" : "ar"}/order/${orderToken(order.id)}`}>
       <Settled />
-      {sub ? <Delivered lang={lang} order={order} sub={sub} renewOff={(await searchParams).renew === "off"} />
-        : <Track lang={lang} order={order} />}
+      {sub && order.status === "delivered" ? <Delivered lang={lang} order={order} sub={sub} next={next} renewOff={(await searchParams).renew === "off"} />
+        : <Track lang={lang} order={order} sub={sub} />}
     </CustomerFrame>
   );
 }
 
-async function Pay({ lang, order }: { lang: Lang; order: Order }) {
+async function Pay({ lang, order, sub }: { lang: Lang; order: Order; sub?: Subscription }) {
   const t = dict[lang];
   const wallets = await getWallets();
   const regions = order.rates.flatMap((r) => {
@@ -81,14 +85,18 @@ async function Pay({ lang, order }: { lang: Lang; order: Order }) {
     : { href: `/${lang}/order/${token}`, label: t.trip.toOrder };
   const { productId: product, delivery, months, price, regionId: region } = order;
   const ask = `${t.order} T-${order.number}`;
+  // Before its first receipt, an order that continues a subscription goes to whom the subscription belongs now.
+  const contact = sub && order.status === "awaiting_payment" ? sub : order;
   return (
     <div className="home journey">
       <Header lang={lang} current="orders" />
       <div className="trip">
         <PayForm
           lang={lang} token={token} regions={regions} wallets={[...wallets]} fixedRegion={order.regionId}
-          summary={{ id: order.productId, product: order.product, type: t.plans[order.delivery].name, duration: order.kind === "replacement" ? t.days(order.termDays / 30) : t.months(order.months) }}
-          needEmail={order.delivery === "email"} phone={order.phone ?? ""} email={order.email ?? ""}
+          summary={{ id: order.productId, product: order.product, type: t.plans[order.delivery].name, duration: order.kind === "replacement" ? t.freshTerm(termOf(lang, order)) : termOf(lang, order) }}
+          follow={sub && order.kind !== "new" ? { kind: t.kinds[order.kind], lines: followNote(lang, order, sub) } : null}
+          needEmail={order.delivery === "email"} phone={contact.phone ?? order.phone ?? ""} email={contact.email ?? order.email ?? ""}
+          planEmail={order.delivery === "email" && order.kind === "renewal" ? sub?.email ?? null : null}
           canCancel={order.status === "awaiting_payment"} canEdit={order.kind === "new"} back={back}
           pending={isNew ? { product, delivery, months, key: choiceKey({ product, delivery, months, price, region, rate: order.rates.find((r) => r.id === region)?.rate }) } : null}
           help={<HelpLink lang={lang} text={ask} />} support={<HelpCard lang={lang} text={ask} />}
@@ -140,28 +148,47 @@ function Detail({ lang, order, title, lead, facts, children, telegram, closed }:
   );
 }
 
-function Delivered({ lang, order, sub, renewOff }: DetailProps & { sub: Subscription; renewOff: boolean }) {
+/** The open order that continues this subscription. A paid replacement is told apart from a renewal by its name, its price and its term. */
+function Open({ lang, order, sub, next }: DetailProps & { sub: Subscription; next: Order }) {
+  const t = dict[lang];
+  const region = next.rates.find((r) => r.id === next.regionId) ?? next.rates.find((r) => r.id === order.regionId);
+  const due = region && canPay(next.status) ? amountDue(next, region.id) : null;
+  const swap = next.kind === "replacement";
+  return (
+    <>
+      {swap && <h2>{t.swapTitle}</h2>}
+      {followNote(lang, next, sub).map((line) => <p key={line}>{line}</p>)}
+      {swap && (
+        <dl className="facts">
+          {region && due !== null && <div><dt>{t.swapDue}</dt><dd><bdi>{format(due, region.decimals, lang === "ar" ? region.symbolAr : region.symbolEn)}</bdi></dd></div>}
+          <div><dt>{t.duration}</dt><dd>{t.freshTerm(t.termLength(next.termDays))}</dd></div>
+        </dl>
+      )}
+      <Link className="btn go-on wide" prefetch={false} href={`/${lang}/order/${orderToken(next.id)}`}>{swap ? t.swapOpen : t.renewOpen}<Icon name="arrow" /></Link>
+    </>
+  );
+}
+
+function Delivered({ lang, order, sub, next, renewOff }: DetailProps & { sub: Subscription; next: Order | null; renewOff: boolean }) {
   const t = dict[lang];
   const token = orderToken(order.id);
-  const running = sub.endsAt > new Date() && !sub.released;
+  const standing = standingOf(sub);
+  const running = standing !== "ended";
   const left = Math.max(1, daysUntil(sub.endsAt));
   const date = showDate(sub.endsAt, lang);
-  const waiting = running && sub.delivery === "shared" && !sub.hasAccount;
-  const reported = running && sub.delivery === "shared" && sub.problem;
-  const title = !running ? `${t.endedOn} ${date}`
-    : waiting ? t.replacementTitle : reported ? t.reportTitle : t.status.delivered[0];
   return (
-    <Detail lang={lang} order={order} telegram={sub.telegram} title={title}
-      facts={running && <p className="post-total">{t.endsOn}<strong>{date}</strong></p>}>
-      {(waiting || reported) && <Refresh seconds={30} />}
+    <Detail lang={lang} order={order} telegram={sub.telegram} title={t.standing[standing]}
+      facts={<p className="post-total">{running ? t.endsOn : t.endedOn}<strong>{date}</strong></p>}>
+      {/* Also while all is well: an account that stops working takes its details off the page. */}
+      {running && sub.delivery === "shared" && <Refresh seconds={standing === "ready" ? 60 : 30} />}
       {running && (
         <section className="post-box">
           {sub.delivery === "email" ? (
             <><h2><Icon name="mail" />{t.onEmail}</h2><bdi className="post-email" dir="ltr">{sub.email}</bdi></>
-          ) : sub.hasAccount ? (
+          ) : standing !== "waiting" ? (
             <>
               <h2><Icon name="userLock" />{t.accountTitle}</h2>
-              <Account key={`${sub.id}-${sub.problem}`} lang={lang} token={token} />
+              <Account key={`${sub.version}-${sub.problem}`} lang={lang} token={token} />
               <p>{t.keepPassword}</p>
               {sub.problem ? <p className="post-confirm" role="status"><Icon name="check" />{t.brokenSent}</p> : (
                 <form action={reportBroken}>
@@ -175,11 +202,9 @@ function Delivered({ lang, order, sub, renewOff }: DetailProps & { sub: Subscrip
       )}
       <section className="post-box post-stack">
         {renewOff && <p className="notice" role="alert">{t.renewOff}</p>}
-        {(!renewOff || sub.openOrder) && <p>{running ? t.renewEarly(left, showDate(addDays(sub.endsAt, order.months * 30), lang)) : t.renewLate}</p>}
-        {sub.openOrder ? (
-          <Link className="btn go-on wide" prefetch={false} href={`/${lang}/order/${orderToken(sub.openOrder)}`}>{t.renewOpen}<Icon name="arrow" /></Link>
-        ) : renewOff ? (
-          <Link className="btn line wide" href={`/${lang}#categories-${lang}`}>{t.allPlans}</Link>
+        {!renewOff && !next && <p>{running ? t.renewEarly(left, showDate(addDays(sub.endsAt, order.months * 30), lang)) : t.renewLate}</p>}
+        {next ? <Open lang={lang} order={order} sub={sub} next={next} /> : renewOff ? (
+          <FreshLink className="btn line wide" href={plansPath(lang)}>{t.allPlans}</FreshLink>
         ) : (
           <form action={renewOrder}>
             <input type="hidden" name="lang" value={lang} />
@@ -192,7 +217,7 @@ function Delivered({ lang, order, sub, renewOff }: DetailProps & { sub: Subscrip
   );
 }
 
-function Track({ lang, order }: DetailProps) {
+function Track({ lang, order, sub }: DetailProps & { sub?: Subscription }) {
   const t = dict[lang];
   const [title, text] = t.status[order.status];
   const region = order.rates.find((r) => r.id === order.regionId);
@@ -209,6 +234,12 @@ function Track({ lang, order }: DetailProps) {
     <Detail lang={lang} order={order} title={title} lead={text} telegram={order.telegram} closed={closed}
       facts={region && order.amount !== null && <p className="post-total">{t.total}<strong><bdi>{money(order.amount)}</bdi></strong></p>}>
       {note && <Refresh seconds={20} />}
+      {sub && !closed && (
+        <section className="post-box post-stack">
+          <h2>{order.kind === "replacement" ? t.swapTitle : t.kinds[order.kind]}</h2>
+          {followNote(lang, order, sub).map((line) => <p key={line}>{line}</p>)}
+        </section>
+      )}
       {closed ? (
         <Link className="btn go-on wide" href={`/${lang}/p/${order.productId}`}>{t.orderAgain}<Icon name="arrow" /></Link>
       ) : (

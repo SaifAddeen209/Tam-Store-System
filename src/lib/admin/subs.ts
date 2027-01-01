@@ -325,7 +325,7 @@ export async function offerRestart(by: Staff, id: number, now = new Date()) {
   });
 }
 
-/** An order that continues a subscription, with today's exchange rates. */
+/** An order that continues a subscription, with today's exchange rates. The customer may open it from an old order, so the phone and the email are the ones the subscription has now. */
 export async function followUp(tx: Tx, fromOrder: string, sub: number, kind: "renewal" | "replacement", priceSar: number, days: number) {
   // An unpaid order whose 24 hours passed must not block a new one.
   await tx`update orders set status = 'expired' where subscription_id = ${sub} and status = 'awaiting_payment' and expires_at <= now()`;
@@ -336,8 +336,9 @@ export async function followUp(tx: Tx, fromOrder: string, sub: number, kind: "re
       (select json_agg(json_build_object('id', r.id, 'nameAr', r.name_ar, 'nameEn', r.name_en, 'symbolAr', r.symbol_ar,
         'symbolEn', r.symbol_en, 'decimals', r.decimals, 'rate', r.rate) order by r.sort) from regions r where r.active and r.rate is not null),
       (select id from regions where id = o.region_id and active and rate is not null), ${kind}, ${days}, ${sub},
-      o.customer_phone, o.customer_email, o.telegram_chat_id, o.notify_consent, o.user_id
-    from orders o where o.id = ${fromOrder} and exists (select 1 from regions where active and rate is not null)
+      coalesce(s.customer_phone, o.customer_phone), coalesce(s.customer_email, o.customer_email),
+      o.telegram_chat_id, o.notify_consent, o.user_id
+    from orders o join subscriptions s on s.id = ${sub} where o.id = ${fromOrder} and exists (select 1 from regions where active and rate is not null)
     on conflict (subscription_id) where kind <> 'new' and status in ('awaiting_payment', 'reviewing', 'rejected', 'underpaid', 'activating') do nothing
     returning id, number::int`;
 }
@@ -366,25 +367,32 @@ export async function releaseSeat(by: Staff, id: number, password: string, confi
 
 // ---- What the customer sees ----
 
+/** `hasAccount` is true only for an account that works. `version` changes with the account and its details, so what was shown of the old one goes away. */
 export type Subscription = {
-  id: number; startsAt: Date; endsAt: Date; delivery: "shared" | "email"; email: string | null; hasAccount: boolean; waiting: boolean;
-  problem: boolean; released: boolean; telegram: boolean; openOrder: string | null;
+  order: string; id: number; startsAt: Date; endsAt: Date; delivery: "shared" | "email"; phone: string | null; email: string | null; hasAccount: boolean;
+  problem: boolean; released: boolean; telegram: boolean; version: string; openOrder: string | null; openKind: "renewal" | "replacement" | null;
 };
+/** The subscriptions behind these orders. An order that continues one has it from the start, also before it is paid. */
+export async function getSubscriptions(orderIds: string[]): Promise<Subscription[]> {
+  return db()<Subscription[]>`
+    select o.id as "order", s.id::int, s.starts_at as "startsAt", s.ends_at as "endsAt", s.delivery, s.customer_phone as phone, s.customer_email as email,
+      coalesce(a.status = 'active', false) as "hasAccount", s.problem_at is not null as problem, s.released_at is not null as released,
+      s.telegram_chat_id is not null as telegram, md5(concat_ws(' ', s.id, a.id, a.status, a.secret, s.seat_note)) as version, f.id as "openOrder", f.kind as "openKind"
+    from orders o join subscriptions s on s.id = o.subscription_id left join accounts a on a.id = s.account_id
+    left join lateral (select id, kind from orders where subscription_id = s.id and kind <> 'new' and (status in ('reviewing', 'rejected', 'underpaid', 'activating')
+      or (status = 'awaiting_payment' and expires_at > now())) limit 1) f on true
+    where o.id = any(${orderIds}::uuid[])`;
+}
 export async function getSubscription(orderId: string): Promise<Subscription | null> {
-  const [s] = await db()<Subscription[]>`
-    select s.id::int, s.starts_at as "startsAt", s.ends_at as "endsAt", s.delivery, s.customer_email as email, s.account_id is not null as "hasAccount",
-      s.waiting_since is not null as waiting, s.problem_at is not null as problem, s.released_at is not null as released, s.telegram_chat_id is not null as telegram,
-      (select f.id from orders f where f.subscription_id = s.id and f.kind <> 'new' and (f.status in ('reviewing', 'rejected', 'underpaid', 'activating')
-        or (f.status = 'awaiting_payment' and f.expires_at > now())) limit 1) as "openOrder"
-    from orders o join subscriptions s on s.id = o.subscription_id where o.id = ${orderId} and o.status = 'delivered'`;
-  return s ?? null;
+  const [s] = await db()`select 1 from orders where id = ${orderId} and status = 'delivered'`;
+  return s ? (await getSubscriptions([orderId]))[0] ?? null : null;
 }
 
-/** The account behind a delivered order, while the plan is running. */
+/** The account behind a delivered order, while the plan is running and the account works. A banned one is never given out. */
 export async function revealToCustomer(orderId: string): Promise<(Secret & { seat: string }) | null> {
   const [s] = await db()<{ secret: string; seat: string | null }[]>`
     select a.secret, s.seat_note as seat from orders o join subscriptions s on s.id = o.subscription_id join accounts a on a.id = s.account_id
-    where o.id = ${orderId} and o.status = 'delivered' and s.released_at is null and s.ends_at > now()`;
+    where o.id = ${orderId} and o.status = 'delivered' and s.released_at is null and s.ends_at > now() and a.status = 'active'`;
   return s ? { ...unseal<Secret>(s.secret), seat: s.seat ? unseal<string>(s.seat) : "" } : null;
 }
 

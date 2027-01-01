@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useLayoutEffect, useRef, useState, useTransition } from "react";
 import { showAccount } from "@/app/actions";
 import { dict, type Lang } from "@/lib/i18n";
 import { Copy } from "./copy";
@@ -10,8 +10,17 @@ export function Account({ lang, token }: { lang: Lang; token: string }) {
   const [account, setAccount] = useState<Awaited<ReturnType<typeof showAccount>>>(null);
   const [failed, setFailed] = useState(false);
   const [busy, start] = useTransition();
+  const visit = useRef(0);
+  // Left behind, by a link or by the browser's "back", the page does not keep them open.
+  useLayoutEffect(() => {
+    const close = () => { visit.current++; setAccount(null); };
+    addEventListener("pagehide", close);
+    return () => { removeEventListener("pagehide", close); close(); };
+  }, []);
   const show = () => start(async () => {
+    const asked = visit.current;
     const a = await showAccount(token).catch(() => null);
+    if (asked !== visit.current) return;
     setAccount(a);
     setFailed(!a);
   });

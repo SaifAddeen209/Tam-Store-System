@@ -4,17 +4,34 @@ import { useEffect, useSyncExternalStore, type MouseEvent, type ReactNode } from
 import { dict, type Lang } from "@/lib/i18n";
 import { Icon } from "./icons";
 import { closePending, onItsWay, readPending, setOnItsWay } from "./pending";
+import { endSearch } from "./search";
 
-/** The page before this one in the browser's history, where the browser tells it. */
+let list: string | null = null;
+/** A card was pressed: the product's page keeps the list's address with its own place in the history, for browsers that do not tell what is there. */
+export function leaveList(e: MouseEvent) {
+  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) list = location.pathname + location.search;
+}
+function keepList() {
+  if (list && list.split("?")[0] !== location.pathname) history.replaceState({ ...history.state, tamList: list }, "");
+  list = null;
+}
+
+/** The page before this one in the browser's history, as far as it is known. */
 function before(): string | null {
   const nav = (window as { navigation?: { currentEntry: { index: number } | null; entries(): { url: string | null }[] } }).navigation;
+  if (!nav) return history.state?.tamList ?? null;
   const url = nav?.currentEntry && nav.entries()[nav.currentEntry.index - 1]?.url;
   return url ? new URL(url).pathname + new URL(url).search : null;
 }
 
-/** Back to a page, as it was left when the customer came from it: its place, its choices and what was typed. */
-function step(e: MouseEvent<HTMLAnchorElement>, href: string) {
-  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || before() !== href.split("#")[0]) return;
+/**
+ * Back to a page, as it was left when the customer came from it: its place, its choices and what was typed.
+ * For a product (`toList`) that is the list it was opened from, at its section and with its search. Opened from elsewhere, the catalogue starts whole.
+ */
+function step(e: MouseEvent<HTMLAnchorElement>, href: string, toList = false) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const last = before();
+  if (toList ? !last || !/^\/(ar|en)(\/subscriptions)?(\?|$)/.test(last) || last.slice(0, 3) !== href.slice(0, 3) : last !== href) return toList ? endSearch() : undefined;
   e.preventDefault();
   history.back();
 }
@@ -32,16 +49,17 @@ export function onePress(e: MouseEvent) {
   e.stopPropagation();
 }
 
-export type Back = { label: string } & ({ href: string } | { go: () => void; disabled: boolean });
+export type Back = { label: string } & ({ href: string; toList?: boolean } | { go: () => void; disabled: boolean });
 
 /** The line over each step: the way back, which only ever moves, and how far the customer has come. */
 export function JourneyTop({ lang, at, back, help }: { lang: Lang; at: 1 | 2 | 3; back: Back; help: ReactNode }) {
   const t = dict[lang];
+  useEffect(keepList, []);
   const words = <><Icon name="arrow" />{back.label}</>;
   return (
     <div className="trip-top">
       {"href" in back
-        ? <Link className="trip-back" href={back.href} onClick={(e) => step(e, back.href)}>{words}</Link>
+        ? <Link className="trip-back" href={back.href} onClick={(e) => step(e, back.href, back.toList)}>{words}</Link>
         : <button type="button" className="trip-back" onClick={back.go} disabled={back.disabled}>{words}</button>}
       {help}
       <ol className="trip-steps" aria-label={t.trip.progress}>

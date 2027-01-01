@@ -75,7 +75,9 @@ export async function renewOrder(form: FormData) {
 /** The password leaves the server only when the customer asks to see it. */
 export async function showAccount(token: string): Promise<(Secret & { seat: string }) | null> {
   const id = readToken(String(token));
-  return id ? subs.revealToCustomer(id) : null;
+  const account = id ? await subs.revealToCustomer(id) : null;
+  if (!account) refresh(); // the plan ended or its account stopped while the page was open
+  return account;
 }
 
 export async function reportBroken(form: FormData) {

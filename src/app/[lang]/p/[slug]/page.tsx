@@ -37,7 +37,7 @@ export default async function ProductPage(props: Props) {
   const lang = await rootLang();
   if (!lang || !isLang(lang)) notFound();
   return (
-    <Suspense fallback={<div className="home journey"><Header lang={lang} current="catalog" /><main className="w wait mute" role="status">{dict[lang].loading}</main></div>}>
+    <Suspense fallback={<div className="home journey"><Header lang={lang} current="product" /><main className="w wait mute" role="status">{dict[lang].loading}</main></div>}>
       <Body {...props} />
     </Suspense>
   );
@@ -47,7 +47,7 @@ async function Body(props: Props) {
   const { lang, slug, product, tagline, regions } = await load(props);
   return (
     <div className="home journey">
-      <Header lang={lang} other={`/${lang === "ar" ? "en" : "ar"}/p/${slug}`} current="catalog" regions={regions} />
+      <Header lang={lang} other={`/${lang === "ar" ? "en" : "ar"}/p/${slug}`} current="product" regions={regions} />
       <div className="trip">
         <ProductForm
           lang={lang} id={slug} name={product.name} options={product.options} regions={regions}

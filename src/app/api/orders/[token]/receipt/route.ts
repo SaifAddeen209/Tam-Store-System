@@ -42,7 +42,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   const storageKey = await saveReceipt(id, image);
   try {
     const result = await submitReceipt(id, {
-      regionId: text("region"), walletId, tx, phone, email, consent: text("consent") === "1", storageKey,
+      regionId: text("region"), walletId, tx, phone, email, consent: text("consent") === "1", emailSure: text("emailSure") === "1", storageKey,
     });
     if ("error" in result) {
       await dropReceipt(storageKey);

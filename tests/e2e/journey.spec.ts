@@ -39,26 +39,25 @@ function writes(page: Page) {
 }
 
 test("back from a plan returns to the list as it was, and a direct link has a list to go to", async ({ page }) => {
-  await page.goto("/ar");
-  await page.getByRole("button", { name: "الكل", exact: true }).click();
+  await page.goto("/ar/subscriptions");
   const card = page.locator(".cards .card").nth(20);
-  await card.scrollIntoViewIfNeeded();
+  await expect(() => card.scrollIntoViewIfNeeded({ timeout: 2000 })).toPass(); // the list is drawn once more as the page wakes up
   await expect.poll(async () => { const y = await page.evaluate(() => scrollY); await page.waitForTimeout(120); return (await page.evaluate(() => scrollY)) - y; }).toBe(0);
   const y = await page.evaluate(() => Math.round(scrollY));
   expect(y).toBeGreaterThan(300);
   await card.click();
   await expect(pay(page).or(page.getByText("غير متوفر الآن")).first()).toBeVisible();
   await toList(page).click();
-  await expect(page).toHaveURL(/\/ar$/);
+  await expect(page).toHaveURL(/\/ar\/subscriptions$/);
   await expect(page.getByRole("button", { name: "الكل", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(y);
 
   await page.goto("about:blank");
   await page.goto("/ar/p/chatgpt");
-  await expect(toList(page)).toHaveAttribute("href", "/ar#categories-ar");
+  await expect(toList(page)).toHaveAttribute("href", "/ar/subscriptions");
   await toList(page).click();
-  await expect(page).toHaveURL(/\/ar#categories-ar$/);
-  await expect(page.getByRole("group", { name: "الأقسام" })).toBeInViewport();
+  await expect(page).toHaveURL(/\/ar\/subscriptions$/);
+  await expect(page.getByRole("group", { name: "الأقسام", exact: true })).toBeInViewport();
 });
 
 test("back from the transfer and on again is the same order, however the customer comes back", async ({ page }) => {
@@ -551,14 +550,14 @@ test("my orders: an empty device, a failed sign-in and a broken link have exits 
   for (const lang of ["ar", "en"]) {
     await page.goto(`/${lang}/orders?login=failed`);
     await expect(page.locator(".post-empty")).toBeVisible();
-    await expect(page.locator(".post-empty a")).toHaveAttribute("href", `/${lang}`);
+    await expect(page.locator(".post-empty a")).toHaveAttribute("href", `/${lang}/subscriptions`);
     await expect(page.locator(".post-body [role=alert]")).toBeVisible();
     await expect(page.locator(".post-list")).toHaveCount(0);
     await page.goto(`/${lang}/order/not-an-order`);
     for (const target of ["ar", "en"]) {
       const exit = page.locator(`.post-empty [lang="${target}"] a`);
       await expect(exit).toBeVisible();
-      await expect(exit).toHaveAttribute("href", `/${target}`);
+      await expect(exit).toHaveAttribute("href", `/${target}/subscriptions`);
     }
   }
 });

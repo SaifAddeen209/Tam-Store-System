@@ -154,7 +154,9 @@ a:hover { color: var(--accent-hover); }
 .region + .lang-link { position: relative; margin-inline-start: 8px; }
 .region + .lang-link::before { content: ""; position: absolute; inset-block: 10px; inset-inline-start: -10px; width: 1px; background: var(--chip-edge); }
 .flag { width: 21px; height: auto; border-radius: 3px; box-shadow: 0 0 0 1px rgb(127 127 127 / 0.3); }
-.region-name { display: grid; align-content: center; width: min-content; height: 44px; font-size: 14px; font-weight: 700; line-height: 1.25; }
+/* One line, always. Where a place of two words has no room, it gives its short name, such as KSA. */
+.region-name { height: 44px; font-size: 14px; font-weight: 700; line-height: 44px; white-space: nowrap; }
+.region-name .brief { display: none; }
 .region select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
 
 /* The sun by day and the moon by night, also when that is the device's choice. */
@@ -175,6 +177,9 @@ a:hover { color: var(--accent-hover); }
 .theme-menu button[aria-checked="true"] { background: var(--chosen); color: var(--chosen-ink); font-weight: 700; }
 .theme-menu .tick { margin-inline-start: auto; visibility: hidden; }
 .theme-menu [aria-checked="true"] .tick { visibility: visible; }
+
+@media (max-width: 359px) { .region-name .brief { display: inline; } .region-name .brief + span { display: none; } }
+@media (max-width: 409px) { .bar:not(.has-tabbar) .region-name .brief { display: inline; } .bar:not(.has-tabbar) .region-name .brief + span { display: none; } }
 
 /*
  * Small phones: smaller parts, so the pay-from choice keeps its words.
@@ -255,7 +260,7 @@ a:hover { color: var(--accent-hover); }
 .gold-lines path { vector-effect: non-scaling-stroke; }
 [dir="ltr"] .gold-lines { transform: scaleX(-1); }
 
-/* The banner. On a phone the picture stands beside the button, under the words. */
+/* The banner. Its button has a set width, so the picture beside it keeps clear also while the letters are another font's. On a phone the picture stands beside the button, under the words. */
 .hero { padding: 10px max(var(--gutter), env(safe-area-inset-right)) 0 max(var(--gutter), env(safe-area-inset-left)); }
 .hero-in {
   --side: 24%; position: relative; max-width: 1200px; min-height: 134px; margin-inline: auto; overflow: hidden; container-type: inline-size; border-radius: 16px; box-shadow: inset 0 0 0 1px #322a1d;
@@ -270,8 +275,9 @@ a:hover { color: var(--accent-hover); }
 .hero h1 svg { display: none; }
 .hero p { margin-top: 5px; color: var(--hero-text); font-size: clamp(11.5px, 3.7cqi - 0.6px, 14px); font-weight: 500; line-height: 1.6; text-wrap: balance; }
 .home .cta {
-  position: relative; gap: 11px; min-height: 39px; margin-top: 14.5px; padding: 2px 12px; border-radius: 20px; background: var(--button-primary); color: var(--button-primary-text); font-size: 13px; white-space: nowrap;
+  --w: 138px; position: relative; gap: 11px; width: var(--w); min-height: 39px; margin-top: 14.5px; padding: 2px 4px; border-radius: 20px; background: var(--button-primary); color: var(--button-primary-text); font-size: 13px; white-space: nowrap;
 }
+html[lang="en"] .cta { --w: 183px; }
 .home .cta:hover { background: var(--button-primary-hover); color: var(--button-primary-text); }
 .home .cta svg { width: 15px; height: 15px; }
 [data-theme="light"] .cta svg { color: var(--tam-yellow); }
@@ -285,11 +291,15 @@ a:hover { color: var(--accent-hover); }
   html[lang="en"] .hero h1 span { display: block; }
   html[lang="en"] .hero p { font-size: clamp(11px, 3.3cqi, 13px); }
   html[lang="en"] .hero-art { --beside: 202px; }
+  @container (max-width: 310px) {
+    html[lang="en"] .cta { --w: 162px; gap: 8px; font-size: 12px; }
+    html[lang="en"] .hero-art { --beside: 181px; }
+  }
 }
 
 /* ---------- Sections and products ---------- */
-/* The page's scroll padding is measured on the other pages' taller bar, so the difference is taken back: a jump lands right under this one, and reaching a section with the keyboard does not move the page. */
-.list, .shelf, .tabs button { scroll-margin-top: calc(var(--bar-end) - var(--page-top) - 16px); }
+/* The page's scroll padding is measured on the other pages' taller bar, so the difference is taken back: reaching a section with the keyboard does not move the page. */
+.list, .tabs > * { scroll-margin-top: calc(var(--bar-end) - var(--page-top) - 16px); }
 .shelf { position: sticky; top: var(--bar-end); z-index: 3; background: var(--background); }
 .tabs-bar { display: flex; align-items: center; gap: 8px; }
 .shelf .tabs-bar { max-width: calc(1200px + 2 * var(--gutter)); padding-inline: 0; }
@@ -305,21 +315,36 @@ a:hover { color: var(--accent-hover); }
 .tabs[data-back] { --fade-back: 40px; }
 .tabs[data-more] { --fade-more: 40px; }
 /* Capsules on a phone: drawn 34px high, pressed as 44. */
-.tabs button {
+.tabs > * {
   position: relative; isolation: isolate; flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 10.5px;
-  border: 0; border-radius: 17px; background: none; font-size: 12.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; cursor: pointer; scroll-snap-align: start;
+  border: 0; border-radius: 17px; background: none; color: inherit; font-size: 12.5px; font-weight: 500; line-height: 1.3; text-decoration: none; white-space: nowrap; cursor: pointer; scroll-snap-align: start;
 }
-.tabs button::before { content: ""; position: absolute; inset: 5px 0; z-index: -1; border: 1px solid var(--border); border-radius: 17px; background: var(--surface); transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease); }
-.tabs button svg { flex: none; width: 15px; height: 15px; }
-@media (hover: hover) { .tabs button:hover::before { background: var(--surface-muted); } }
-.tabs button[aria-pressed="true"] { color: var(--tam-black); font-weight: 600; }
-.tabs button[aria-pressed="true"]::before { border-color: var(--tam-yellow); background: var(--tam-yellow); }
-.tabs button:focus-visible { outline-offset: -3px; }
+.tabs > *::before { content: ""; position: absolute; inset: 5px 0; z-index: -1; border: 1px solid var(--border); border-radius: 17px; background: var(--surface); transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease); }
+.tabs > * svg { flex: none; width: 15px; height: 15px; }
+@media (hover: hover) { .tabs > :hover::before { background: var(--surface-muted); } }
+.tabs [data-on] { color: var(--tam-black); font-weight: 600; }
+.tabs [data-on]::before { border-color: var(--tam-yellow); background: var(--tam-yellow); }
+.tabs > :focus-visible { outline-offset: -3px; }
 .tabs-step { flex: none; display: none; place-items: center; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); cursor: pointer; }
 .tabs-step:hover { border-color: var(--border-strong); }
 .tabs-step[aria-disabled="true"] { opacity: 0.4; border-color: var(--border); cursor: default; }
 .tabs-step.back svg, [dir="rtl"] .tabs-step.more svg { transform: rotate(90deg); }
 .tabs-step.more svg, [dir="rtl"] .tabs-step.back svg { transform: rotate(-90deg); }
+/* A phone's row hides most of the sections, so one button at its end opens them all over the list. */
+.shelf .tabs-bar:has(.tabs-all) { gap: 0; }
+.tabs-all { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-block: 3px 0; margin-inline-end: max(calc(var(--gutter) - 6px), env(safe-area-inset-left)); border: 0; background: none; color: var(--text-primary); cursor: pointer; }
+.tabs-all::before { content: ""; grid-area: 1 / 1; width: 34px; height: 34px; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--surface); }
+.tabs-all svg { grid-area: 1 / 1; z-index: 1; }
+.tabs:has(~ .tabs-all) { padding-inline-end: 8px; }
+.tabs-panel {
+  position: absolute; inset: 100% var(--gutter) auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 122px), 1fr)); gap: 8px; max-height: calc(100dvh - var(--bar-end) - 160px); overflow-y: auto; padding: 10px;
+  border: 1px solid var(--border); border-radius: 17px; background: var(--surface); box-shadow: 0 14px 30px -12px rgb(0 0 0 / 0.45);
+}
+.tabs-panel[hidden] { display: none; }
+.tabs-panel > * { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 46px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--background); color: inherit; font-size: 14px; font-weight: 500; line-height: 1.3; text-align: start; text-decoration: none; cursor: pointer; }
+.tabs-panel > * svg { flex: none; width: 18px; height: 18px; }
+.tabs-panel > * span { min-width: 0; overflow-wrap: anywhere; }
+.tabs-panel > [data-on] { border-color: var(--tam-yellow); background: var(--tam-yellow); color: var(--tam-black); font-weight: 600; }
 .catalog { display: flex; flex-direction: column; padding-top: 4px; padding-bottom: 24px; }
 .list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
 .catalog :is(h2, .list-head h1) { min-width: 0; font-size: clamp(16px, 4.42vw, 19px); line-height: 1.45; }
@@ -327,7 +352,7 @@ a:hover { color: var(--accent-hover); }
 /* Its 44px start under the sections' row and end a little over the products' top edge. */
 .view-all {
   position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin-block: -4px -8px; padding-bottom: 4px; margin-inline-end: -8px; padding-inline: 8px;
-  border: 0; border-radius: 10px; background: none; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  border: 0; border-radius: 10px; background: none; color: inherit; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap;
 }
 .view-all svg { width: 15px; height: 15px; }
 .view-all:hover { background: var(--surface-muted); }
@@ -367,16 +392,17 @@ a:hover { color: var(--accent-hover); }
 /* What a longer name or a wider row adds goes here, so the cut lines of a row stay level. */
 .about { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6.5px 6px 10.5px; }
 /*
- * A name that is a little too long is set smaller, down to `--least` of its size (lower for one word, which cannot turn).
+ * A name that is a little too long is set smaller, down to `--least` of its size. One word cannot turn: it may go down to `--floor`, and use the whole width of a phone's card (`--side`).
+ * `--half` is the wider of its two best halves, so that it turns there in any font.
  * A longer one takes two lines of 14px on 15px (at the phone's size) in the place of one, so its row is no taller; only a third line adds height.
  * `--fits` is very large when one line is enough and very negative when not, so each clamp() below picks one end.
  */
 .card .name {
-  --size: calc(17.5px + var(--grow) * 0.03965); --line: calc(23px + var(--grow) * 0.05286); --room: calc(100cqi - 20px); --small: max(13px, var(--size) * 0.8);
+  --size: calc(17.5px + var(--grow) * 0.03965); --line: calc(23px + var(--grow) * 0.05286); --room: calc(100cqi - 2 * var(--side, 10px)); --small: max(13px, var(--size) * 0.8);
   --fits: calc((var(--room) - var(--em) * var(--size) * var(--least, 0.886)) * 9999);
-  max-width: min(var(--room), max(var(--em) * var(--small) * 0.95, var(--fits)));
+  max-width: min(var(--room), max(var(--half) * var(--small) * 1.1, var(--fits)));
   margin-block: clamp(var(--line) * -0.174, var(--fits), 0px) clamp(var(--line) * -0.13, var(--fits), 0px);
-  font-size: clamp(var(--small), var(--fits), min(var(--size), var(--room) / var(--em))); line-height: clamp(var(--line) * 0.6522, var(--fits), var(--line)); text-wrap: balance;
+  font-size: clamp(var(--floor, var(--small)), var(--fits), min(var(--size), var(--room) / var(--em))); line-height: clamp(var(--line) * 0.6522, var(--fits), var(--line)); text-wrap: balance;
 }
 .kind {
   display: flex; align-items: center; justify-content: center; max-width: 100%; min-height: calc(23px + var(--grow) * 0.03524); padding: 1px calc(9.5px + var(--grow) * 0.031); border-radius: 14px;
@@ -403,19 +429,28 @@ a:hover { color: var(--accent-hover); }
 .card:hover .go { background: var(--go-hover); }
 @container (max-width: 160px) {
   .about { padding-inline: 4px; }
-  .card .name { --room: calc(100cqi - 12px); }
+  .card .name { --room: calc(100cqi - 2 * min(6px, var(--side, 10px) - 2px)); }
   .kind { padding-inline: 5px; font-size: 12px; }
   .kind svg { margin-inline-end: 3.5px; }
 }
 /* English words are wider: on phones they are set a little smaller and closer. */
 @container (max-width: 205px) {
   [lang="en"] .about { padding-inline: 4px; }
-  [lang="en"] .kind { padding-inline: 6px; font-size: 12.2px; font-weight: 500; }
-  [lang="en"] .kind svg { margin-inline-end: 4.5px; }
+  /* The longest words fill one line, in the letters of any common font. */
+  [lang="en"] .kind { padding-inline: 4px; font-size: clamp(11px, calc((100cqi - 16.5px) / 12.9), 12.2px); font-weight: 500; }
+  [lang="en"] .kind svg { margin-inline-end: 0.37em; }
+}
+@container (max-width: 160px) {
+  [lang="en"] .about { padding-inline: 2px; }
+  [lang="en"] .kind { padding-inline: 3px; font-size: clamp(11px, calc((100cqi - 12.5px) / 11.4), 12.2px); }
+  [lang="en"] .kind svg { display: none; }
+  .go { gap: 6px; font-size: 14px; }
+  .go svg { width: 19px; height: 19px; }
 }
 /* Wide enough for the price beside the button. A price that is still too long takes a line of its own. */
 @container (min-width: 258px) {
   .about { gap: 5px; padding: 8.5px 12px 16.5px; }
+  .card .name { --room: calc(100cqi - 20px); }
   .card-cut { --notch: 7px; --on: 5px; --off: 4px; }
   .deal { --go-w: clamp(126px, 49.92cqi, 143px); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 17px; }
   .cost { flex: 999 1 auto; flex-direction: column; align-items: flex-start; min-height: 0; line-height: 1.3; }
@@ -483,7 +518,7 @@ html:not([data-theme="light"]) .join-head p { color: var(--tam-yellow); }
 .faq-btn { flex: none; white-space: nowrap; }
 
 /* Yellow by day and by night, so its colours do not follow the theme. */
-.home-foot { --gold-line: rgb(11 12 16 / 0.15); --fine: rgb(11 12 16 / 0.14); position: relative; overflow: hidden; background: var(--tam-yellow); color: var(--tam-black); }
+.home-foot { margin-block-start: auto; --gold-line: rgb(11 12 16 / 0.15); --fine: rgb(11 12 16 / 0.14); position: relative; overflow: hidden; background: var(--tam-yellow); color: var(--tam-black); }
 .home-foot a, .home-foot a:hover { color: inherit; }
 .home-foot :focus-visible { outline-color: var(--tam-black); }
 .home-foot ::selection { background: var(--tam-black); color: var(--tam-yellow); }
@@ -503,10 +538,10 @@ html:not([data-theme="light"]) .join-head p { color: var(--tam-yellow); }
 .to-top { position: relative; isolation: isolate; flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-inline: auto -5px; border-radius: 50%; }
 .to-top::before { content: ""; position: absolute; inset: 5px; z-index: -1; border-radius: 50%; background: var(--tam-black); }
 .to-top svg { width: 17px; height: 17px; color: #fff; stroke-width: 2.2; }
-.hf-end { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; min-height: 48px; padding-block: 8px; border-top: 1px solid var(--fine); font-size: 11.5px; line-height: 1.5; }
+.hf-end { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; min-height: 48px; padding-block: 8px; border-top: 1px solid var(--fine); font-size: 11.5px; line-height: 1.5; }
 .hf-end p { margin-inline-start: auto; font-weight: 600; }
-.hf-end dl { display: flex; flex-wrap: wrap; gap: 2px 10px; }
-.hf-end dl > div { display: flex; gap: 4px; }
+.hf-end dl { display: flex; flex-wrap: wrap; gap: 2px 9px; }
+.hf-end dl > div { display: flex; gap: 3px; }
 html[lang="en"] .hf-end dl > div { flex-direction: row-reverse; }
 .hf-end dt { color: rgb(11 12 16 / 0.76); }
 .hf-end dd { font-weight: 700; }
@@ -745,6 +780,12 @@ label.length:hover { background: var(--surface); }
 .pay-order { display: flex; align-items: center; gap: 11px; min-height: 62px; margin-top: 8px; padding-block: 8px 12px; border-bottom: 1px solid var(--border); }
 .pay-what { flex: 1; min-width: 0; line-height: 1.45; }
 .pay-what strong { display: block; font: 700 16px/1.45 var(--font-display), var(--font-body), sans-serif; overflow-wrap: anywhere; }
+.pay-kind { display: inline-block; margin-block: 2px; padding: 1px 9px; border: 1px solid var(--pick-edge); border-radius: 9px; background: var(--pick); font-size: 12.5px; font-weight: 600; }
+.pay-follow { font-weight: 400; }
+.pay-follow strong { font-weight: 600; }
+.pay-sure { margin-top: 8px; }
+.pay-sure p { font-size: 13.5px; overflow-wrap: anywhere; }
+.pay-sure span { min-width: 0; overflow-wrap: anywhere; }
 .pay-what > span { display: block; color: var(--text-secondary); font-size: 13.5px; }
 .pay-what > span > span:last-child { white-space: nowrap; }
 .pay-due { line-height: 1.4; text-align: end; }
@@ -1040,6 +1081,7 @@ label.length:hover { background: var(--surface); }
   .home .tabbar-space { height: calc(55px + env(safe-area-inset-bottom)); }
   .home .tabbar { gap: 0; padding: 0 max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px, env(safe-area-inset-left)); border: 0; box-shadow: 0 -1px var(--hair); }
   .home .tabbar a { position: relative; gap: 2px; min-height: 55px; padding-top: 3px; border-radius: 10px; font-size: 12px; font-weight: 500; }
+  @media (max-width: 340px) { html[lang="en"] .home .tabbar a { font-size: 11px; } }
   .home .tabbar svg { width: 19px; height: 19px; color: var(--text-secondary); }
   .home .tabbar a[aria-current] { background: none; color: var(--text-primary); font-weight: 600; }
   .home .tabbar a[aria-current] svg { color: var(--sign); }
@@ -1079,7 +1121,8 @@ label.length:hover { background: var(--surface); }
   html[lang="en"] .hero h1 { font-size: clamp(20px, 2.6cqi, 27px); line-height: 1.4; }
   html[lang="en"] .hero p { max-width: calc(60.6cqi - 40px); }
   .hero p { font-size: 15.7px; }
-  .home .cta { gap: 15px; min-height: 40px; margin-top: 11.5px; padding-inline: 21.6px; font-size: 15px; }
+  .home .cta { --w: 177px; gap: 15px; min-height: 40px; margin-top: 11.5px; padding-inline: 8px; font-size: 15px; }
+  html[lang="en"] .home .cta { --w: 227px; }
   .home .cta svg { width: 17px; height: 17px; }
   .home .cta::after { inset-block: -3px; }
   .faq-btn::after { inset-block: -1px; }
@@ -1087,12 +1130,15 @@ label.length:hover { background: var(--surface); }
   /* The sections as plain words in one row, with a line under the chosen one. */
   .shelf .tabs-bar { padding-inline: max(var(--gutter), env(safe-area-inset-left)); background: linear-gradient(var(--hair) 0 0) bottom / calc(100% - 2 * var(--gutter)) 1px no-repeat; }
   .tabs { justify-content: space-between; gap: 4px; padding: 0 4px; }
-  .tabs button { gap: 8px; min-height: 52px; padding: 0 8px; border-radius: 8px; font-size: 14.6px; }
-  .tabs button::before { inset: auto 0 0; height: 3px; border: 0; border-radius: 2px; background: none; }
-  .tabs button:not([aria-pressed="true"]):hover::before { background: var(--border); }
-  .tabs button[aria-pressed="true"] { color: inherit; }
-  .tabs button svg { width: 17px; height: 17px; }
+  .tabs > * { gap: 8px; min-height: 52px; padding: 0 8px; border-radius: 8px; font-size: 14.6px; }
+  .tabs > *::before { inset: auto 0 0; height: 3px; border: 0; border-radius: 2px; background: none; }
+  .tabs > :not([data-on]):hover::before { background: var(--border); }
+  .tabs [data-on] { color: inherit; }
+  .tabs > * svg { width: 17px; height: 17px; }
   .tabs-step { display: grid; }
+  .shelf .tabs-bar .tabs-all, .shelf .tabs-bar .tabs-panel { display: none; }
+  .shelf .tabs-bar:has(.tabs-all) { gap: 8px; }
+  .tabs:has(~ .tabs-all) { padding-inline-end: 4px; }
   .catalog { padding-top: 3px; padding-bottom: 30px; }
   .list-head { min-height: 41px; }
   .catalog :is(h2, .list-head h1) { font-size: 22px; }
@@ -1159,7 +1205,6 @@ label.length:hover { background: var(--surface); }
   .search-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .search-open { display: none; }
   .region { flex: none; margin-inline-start: 4px; padding-inline: 8px; }
-  .region-name { width: auto; white-space: nowrap; }
   .home .main-nav { gap: clamp(2px, 5.2vw - 57px, 18px); }
   .home .logo { margin-inline-end: clamp(6px, 5.2vw - 49px, 19px); }
   .home .orders-link { margin-inline-end: clamp(4px, 7.4vw - 70px, 38px); }
@@ -1262,6 +1307,11 @@ label.length:hover { background: var(--surface); }
 .post .post-id { display: grid; gap: 3px; font-size: 13px; color: var(--text-secondary); }
 .post .post-id strong { font-size: 16px; color: var(--text-primary); }
 .post .post-state { grid-column: 2; display: flex; gap: 7px; align-items: center; font-size: 13px; font-weight: 600; }
+.post .post-state small { display: block; margin-top: 2px; color: var(--text-secondary); font-size: 12.5px; font-weight: 500; }
+.post .post-kind { justify-self: start; width: fit-content; padding: 1px 9px; border: 1px solid var(--border); border-radius: 9px; color: inherit; font-size: 12.5px; font-weight: 600; }
+.post .post-kind[data-kind="replacement"] { border-color: var(--pick-edge); background: var(--pick); color: var(--text-primary); }
+.post .post-ticket .post-kind { border-color: #47484d; }
+.post .post-ticket .post-kind[data-kind="replacement"] { border-color: var(--tam-yellow); background: none; color: var(--tam-yellow); }
 .post .post-sign { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--pick); color: var(--accent); }
 .post .post-sign svg { width: 15px; height: 15px; }
 .post .post-sign[data-state="delivered"] { background: var(--tam-yellow); color: var(--tam-black); }

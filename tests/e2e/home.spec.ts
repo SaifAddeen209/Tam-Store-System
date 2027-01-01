@@ -71,15 +71,16 @@ for (const { lang, all, store, mine } of [
     const links = page.getByRole("navigation", { name: store });
     await expect(links.getByRole("link")).toHaveText([all, mine]); // no link to a page that does not exist
     await links.getByRole("link", { name: all }).click();
-    const bar = page.locator(".shelf");
+    await expect(page).toHaveURL(new RegExp(`/${lang}/subscriptions$`));
+    const bar = page.locator(".shelf:visible");
     const header = (await page.locator(".bar .top:visible").boundingBox())!;
     await expect.poll(async () => Math.abs((await bar.boundingBox())!.y - header.y - header.height)).toBeLessThan(2);
     // The list is really there under the bar, not left behind it.
-    await expect(page.locator(".list-head h1, .list-head h2").first()).toBeInViewport();
-    await expect(page.locator(".card").first()).toBeInViewport();
+    await expect(page.locator(".list-head h1:visible, .list-head h2:visible").first()).toBeInViewport();
+    await expect(page.locator(".card:visible").first()).toBeInViewport();
     await links.getByRole("link", { name: mine }).click();
     await expect(page).toHaveURL(new RegExp(`/${lang}/orders$`));
-    await expect(page.locator(".home-foot")).toBeHidden(); // the other pages keep their own footer
+    await expect(page.locator(".home-foot:visible")).toHaveCount(0); // the other pages keep their own footer
   });
 }
 
