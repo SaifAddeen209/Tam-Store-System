@@ -190,7 +190,15 @@ test("on a phone the bar at the bottom marks the place with a line, and covers n
   const room = await page.evaluate(() => [...document.styleSheets].flatMap((s) => [...s.cssRules]).flatMap((r) => (r instanceof CSSMediaRule ? [...r.cssRules] : [r])).map((r) => r.cssText).filter((t) => /^\.home \.tabbar(-space)? \{/.test(t)));
   expect(room).toHaveLength(2);
   for (const rule of room) expect(rule).toContain("env(safe-area-inset-bottom");
-  // The other pages keep their own bar.
+  // The selected order tab uses the same marker as the home tab.
   await page.goto("/ar/orders");
-  if (await page.locator(".tabbar:visible").count()) await expect(page.locator(".tabbar:visible [aria-current]")).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  if (await page.locator(".tabbar:visible").count()) {
+    const mine = page.locator(".tabbar:visible [aria-current]");
+    await expect(mine).toHaveAttribute("href", "/ar/orders");
+    await expect(mine).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    expect(await mine.evaluate((el) => {
+      const marker = getComputedStyle(el, "::before");
+      return [marker.backgroundColor, marker.height, marker.top];
+    })).toEqual(["rgb(255, 203, 34)", "3px", "0px"]);
+  }
 });

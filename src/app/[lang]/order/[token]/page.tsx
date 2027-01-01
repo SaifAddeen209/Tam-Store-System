@@ -6,8 +6,8 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { renewOrder, reportBroken } from "@/app/actions";
 import { Account } from "@/components/account";
-import { AppIcon } from "@/components/app-icon";
-import { BottomNav } from "@/components/bottom-nav";
+import { CustomerFrame, LoadingOrders, OrderSummary } from "@/components/customer";
+import { Icon } from "@/components/icons";
 import { Header, WhatsApp } from "@/components/chrome";
 import { Copy } from "@/components/copy";
 import { OrderWait, Settled } from "@/components/journey";
@@ -32,15 +32,16 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const lang = await rootLang();
   if (!lang || !isLang(lang)) notFound();
   return (
-    <Suspense fallback={<OrderWait><Frame lang={lang}><main className="w wait mute" role="status">{dict[lang].loading}</main></Frame></OrderWait>}>
+    <Suspense fallback={
+      <OrderWait>
+        <CustomerFrame lang={lang}>
+          <main className="trip-in post-body"><LoadingOrders lang={lang} /></main>
+        </CustomerFrame>
+      </OrderWait>
+    }>
       <Body lang={lang} params={params} searchParams={searchParams} />
     </Suspense>
   );
-}
-
-/** The bars around an order that is followed. Paying has its own. */
-function Frame({ lang, children }: { lang: Lang; children: ReactNode }) {
-  return <><Header lang={lang} current="orders" tabbar />{children}<BottomNav lang={lang} current="orders" /></>;
 }
 
 async function Body({ lang, params, searchParams }: { lang: Lang; params: Props["params"]; searchParams: Props["searchParams"] }) {
@@ -54,11 +55,14 @@ async function Body({ lang, params, searchParams }: { lang: Lang; params: Props[
   }
   const paying = order.status === "awaiting_payment" || (canPay(order.status) && (await searchParams).step === "pay");
   if (paying) return <Pay lang={lang} order={order} />;
-  if (order.status === "delivered") {
-    const sub = await getSubscription(order.id);
-    if (sub) return <Frame lang={lang}><Settled /><Delivered lang={lang} order={order} sub={sub} renewOff={(await searchParams).renew === "off"} /></Frame>;
-  }
-  return <Frame lang={lang}><Settled /><Track lang={lang} order={order} /></Frame>;
+  const sub = order.status === "delivered" ? await getSubscription(order.id) : null;
+  return (
+    <CustomerFrame lang={lang} other={`/${lang === "ar" ? "en" : "ar"}/order/${orderToken(order.id)}`}>
+      <Settled />
+      {sub ? <Delivered lang={lang} order={order} sub={sub} renewOff={(await searchParams).renew === "off"} />
+        : <Track lang={lang} order={order} />}
+    </CustomerFrame>
+  );
 }
 
 async function Pay({ lang, order }: { lang: Lang; order: Order }) {
@@ -95,81 +99,100 @@ async function Pay({ lang, order }: { lang: Lang; order: Order }) {
   );
 }
 
-function Delivered({ lang, order, sub, renewOff }: { lang: Lang; order: Order; sub: Subscription; renewOff: boolean }) {
+/** Notification links use the existing chat invitation, never the order's access link. */
+function Follow({ lang, order, telegram }: { lang: Lang; order: Order; telegram: boolean }) {
   const t = dict[lang];
-  const token = orderToken(order.id);
-  const running = sub.endsAt > new Date() && !sub.released;
-  const left = Math.max(1, daysUntil(sub.endsAt));
+  const bot = botName();
   return (
-    <main className="w page">
-      <div style={{ marginBottom: 26 }}>
-        <h1 className="title">{running ? t.status.delivered[0] : `${t.endedOn} ${showDate(sub.endsAt, lang)}`}</h1>
-        {running && <p className="mute lead">{t.status.delivered[1]}</p>}
-      </div>
-      <div className="split">
-        <div className="paper">
-          <div className="kv ticket">
-            <AppIcon id={order.productId} name={order.product} />
-            <div className="grow">
-              <strong className="display" style={{ display: "block", fontSize: 22 }}><bdi>{order.product}</bdi></strong>
-              <span className="mute">{order.delivery === "shared" ? t.kindShared : t.kindEmail}</span>
-            </div>
-            <span className="mute" style={{ textAlign: "end" }}>{t.order} <bdi dir="ltr">T-{order.number}</bdi></span>
-          </div>
-          {running && <div className="cut" aria-hidden="true" />}
-          {running && sub.delivery === "email" && <><h2>{t.onEmail}</h2><p style={{ marginTop: 6, fontSize: 19, fontWeight: 700, overflowWrap: "anywhere" }}><bdi dir="ltr">{sub.email}</bdi></p></>}
-          {running && sub.delivery === "shared" && (sub.hasAccount ? (
-            <>
-              <h2>{t.accountTitle}</h2>
-              <Account lang={lang} token={token} />
-              <p className="mute small">{t.keepPassword}</p>
-              {sub.problem ? <p className="fix" role="status" style={{ marginBottom: 0 }}>{t.brokenSent}</p> : (
-                <form action={reportBroken} style={{ marginTop: 14 }}>
-                  <input type="hidden" name="token" value={token} />
-                  <button className="btn ink-line wide">{t.broken}</button>
-                </form>
-              )}
-            </>
-          ) : <p style={{ fontWeight: 600 }}>{t.accountWaiting}</p>)}
-        </div>
-        <div className="aside">
-          <section>
-            {running && <><p className="mute">{t.endsOn}</p><p className="display" style={{ fontSize: 30, fontWeight: 800, lineHeight: 1.4 }}>{showDate(sub.endsAt, lang)}</p></>}
-            <p style={{ marginBlock: "6px 16px" }}>{running ? t.renewEarly(left, showDate(addDays(sub.endsAt, order.months * 30), lang)) : t.renewLate}</p>
-            {renewOff && <p className="notice" role="alert" style={{ marginBottom: 14 }}>{t.renewOff}</p>}
-            {sub.openOrder ? <Link className="btn gold wide" href={`/${lang}/order/${orderToken(sub.openOrder)}`}>{t.renewOpen}</Link> : (
-              <form action={renewOrder}>
-                <input type="hidden" name="lang" value={lang} />
-                <input type="hidden" name="token" value={token} />
-                <button className="btn gold wide">{t.renew}</button>
-              </form>
-            )}
-          </section>
-          <Telegram lang={lang} order={order} on={sub.telegram} />
-          <p>{t.saveLink}</p>
-          <Copy className="line" value={null} label={t.copyLink} done={t.copied} failed={t.copyFailed} />
-          <WhatsApp lang={lang} className="line" text={`${t.order} T-${order.number}`} />
+    <div className="post-box post-follow">
+      <p>{t.saveLink}</p>
+      <Copy className="line wide" icon value={null} label={t.copyLink} done={t.copied} failed={t.copyFailed} />
+      {bot && (telegram ? <p className="post-confirm"><Icon name="check" />{t.tgOn}</p> : (
+        <section>
+          <h2>{t.tgTitle}</h2><p>{t.tgText}</p>
+          <a className="btn line wide" href={`https://t.me/${bot}?start=${chatToken("o", order.id)}`} target="_blank" rel="noreferrer">
+            <Icon name="send" size={17} />{t.tgButton}
+          </a>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+type DetailProps = { lang: Lang; order: Order };
+
+function Detail({ lang, order, title, lead, facts, children, telegram, closed }: DetailProps & {
+  title: string; lead?: string; facts?: ReactNode; children?: ReactNode; telegram: boolean; closed?: boolean;
+}) {
+  const t = dict[lang];
+  return (
+    <main className="trip-in post-body">
+      <div className="post-title"><h1>{title}</h1>{lead && <p>{lead}</p>}</div>
+      <div className="post-grid">
+        <OrderSummary lang={lang} order={order}>{facts}</OrderSummary>
+        <div className="post-stack post-main">{children}</div>
+        <div className="post-stack post-extra">
+          {!closed && <Follow lang={lang} order={order} telegram={telegram} />}
+          <WhatsApp lang={lang} className="post-help" text={`${t.order} T-${order.number}`}><Icon name="headset" />{t.whatsapp}</WhatsApp>
         </div>
       </div>
     </main>
   );
 }
 
-function Telegram({ lang, order, on }: { lang: Lang; order: Order; on: boolean }) {
+function Delivered({ lang, order, sub, renewOff }: DetailProps & { sub: Subscription; renewOff: boolean }) {
   const t = dict[lang];
-  const bot = botName();
-  if (!bot) return null;
-  if (on) return <p className="mute">{t.tgOn}</p>;
+  const token = orderToken(order.id);
+  const running = sub.endsAt > new Date() && !sub.released;
+  const left = Math.max(1, daysUntil(sub.endsAt));
+  const date = showDate(sub.endsAt, lang);
+  const waiting = running && sub.delivery === "shared" && !sub.hasAccount;
+  const reported = running && sub.delivery === "shared" && sub.problem;
+  const title = !running ? `${t.endedOn} ${date}`
+    : waiting ? t.replacementTitle : reported ? t.reportTitle : t.status.delivered[0];
   return (
-    <section>
-      <h2>{t.tgTitle}</h2>
-      <p className="mute" style={{ margin: "4px 0 16px" }}>{t.tgText}</p>
-      <a className="btn line wide" href={`https://t.me/${bot}?start=${chatToken("o", order.id)}`} target="_blank" rel="noreferrer">{t.tgButton}</a>
-    </section>
+    <Detail lang={lang} order={order} telegram={sub.telegram} title={title}
+      facts={running && <p className="post-total">{t.endsOn}<strong>{date}</strong></p>}>
+      {(waiting || reported) && <Refresh seconds={30} />}
+      {running && (
+        <section className="post-box">
+          {sub.delivery === "email" ? (
+            <><h2><Icon name="mail" />{t.onEmail}</h2><bdi className="post-email" dir="ltr">{sub.email}</bdi></>
+          ) : sub.hasAccount ? (
+            <>
+              <h2><Icon name="userLock" />{t.accountTitle}</h2>
+              <Account key={`${sub.id}-${sub.problem}`} lang={lang} token={token} />
+              <p>{t.keepPassword}</p>
+              {sub.problem ? <p className="post-confirm" role="status"><Icon name="check" />{t.brokenSent}</p> : (
+                <form action={reportBroken}>
+                  <input type="hidden" name="token" value={token} />
+                  <button className="post-quiet"><Icon name="info" size={16} />{t.broken}</button>
+                </form>
+              )}
+            </>
+          ) : <p className="post-confirm" role="status"><Icon name="clock" />{t.accountWaiting}</p>}
+        </section>
+      )}
+      <section className="post-box post-stack">
+        {renewOff && <p className="notice" role="alert">{t.renewOff}</p>}
+        {(!renewOff || sub.openOrder) && <p>{running ? t.renewEarly(left, showDate(addDays(sub.endsAt, order.months * 30), lang)) : t.renewLate}</p>}
+        {sub.openOrder ? (
+          <Link className="btn go-on wide" prefetch={false} href={`/${lang}/order/${orderToken(sub.openOrder)}`}>{t.renewOpen}<Icon name="arrow" /></Link>
+        ) : renewOff ? (
+          <Link className="btn line wide" href={`/${lang}#categories-${lang}`}>{t.allPlans}</Link>
+        ) : (
+          <form action={renewOrder}>
+            <input type="hidden" name="lang" value={lang} />
+            <input type="hidden" name="token" value={token} />
+            <button className="btn go-on wide">{t.renew}<Icon name="arrow" /></button>
+          </form>
+        )}
+      </section>
+    </Detail>
   );
 }
 
-function Track({ lang, order }: { lang: Lang; order: Order }) {
+function Track({ lang, order }: DetailProps) {
   const t = dict[lang];
   const [title, text] = t.status[order.status];
   const region = order.rates.find((r) => r.id === order.regionId);
@@ -177,75 +200,44 @@ function Track({ lang, order }: { lang: Lang; order: Order }) {
   const again = `/${lang}/order/${orderToken(order.id)}?step=pay`;
   const closed = order.status === "cancelled" || order.status === "expired";
   const bad = order.status === "rejected" || order.status === "underpaid";
-  const at = { reviewing: 1, rejected: 1, underpaid: 1, activating: 2, delivered: 4 }[order.status as string] ?? 0;
-  const names = t.track.map((n, i) => (i !== 1 ? n : order.status === "rejected" ? t.trackRejected : order.status === "underpaid" ? t.trackUnderpaid : n));
+  const at = order.status === "delivered" ? t.track.length : order.status === "activating" ? 2 : 1;
+  const names = t.track.map((n, i) => i !== 1 ? n : order.status === "rejected" ? t.trackRejected : order.status === "underpaid" ? t.trackUnderpaid : n);
   const note = order.status === "reviewing" ? t.reviewNote : order.status === "activating" ? t.activatingNote : null;
-  const rest = region ? amountDue({ ...order, status: "underpaid" }, region.id) : null;
-
+  const rest = region && order.status === "underpaid" ? amountDue(order, region.id) : null;
+  const fix = order.note || (order.status === "rejected" ? t.fixDefault : null);
   return (
-    <main className="w page">
-      {(order.status === "reviewing" || order.status === "activating") && <Refresh seconds={20} />}
-      <div style={{ marginBottom: 26 }}>
-        <h1 className="title">{title}</h1>
-        <p className="mute lead">{text}</p>
-      </div>
-      <div className="split">
-        <div className="paper">
-          <div className="kv ticket">
-            <AppIcon id={order.productId} name={order.product} />
-            <div className="grow">
-              <strong className="display" style={{ display: "block", fontSize: 22 }}><bdi>{order.product}</bdi></strong>
-              <span className="mute">{order.delivery === "shared" ? t.kindShared : t.kindEmail}{t.comma} {t.months(order.months)}</span>
-            </div>
-            <div style={{ textAlign: "end" }}>
-              {order.amount !== null && <strong style={{ fontSize: 19, whiteSpace: "nowrap" }}>{money(order.amount)}</strong>}
-              <span className="mute" style={{ display: "block" }}>{t.order} <bdi dir="ltr">T-{order.number}</bdi></span>
-            </div>
-          </div>
-          {!closed && (
-            <>
-              <div className="cut" aria-hidden="true" />
-              <ol className="track">
-                {names.map((n, i) => (
-                  <li key={n} className={i < at ? "done" : i === at ? (bad ? "bad" : "now") : ""} aria-current={i === at ? "step" : undefined}>
-                    <span className="mark" aria-hidden="true">
-                      {i < at && <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0a0b0e" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7" /></svg>}
-                      {i === at && bad && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>}
-                    </span>
-                    <span><strong>{n}</strong>{i === at && note && <small className="mute">{note}</small>}</span>
-                  </li>
-                ))}
-              </ol>
-            </>
+    <Detail lang={lang} order={order} title={title} lead={text} telegram={order.telegram} closed={closed}
+      facts={region && order.amount !== null && <p className="post-total">{t.total}<strong><bdi>{money(order.amount)}</bdi></strong></p>}>
+      {note && <Refresh seconds={20} />}
+      {closed ? (
+        <Link className="btn go-on wide" href={`/${lang}/p/${order.productId}`}>{t.orderAgain}<Icon name="arrow" /></Link>
+      ) : (
+        <>
+          {bad && (
+            <section className="post-box post-stack">
+              {fix && <div className="notice"><strong>{t.howToFix}</strong><p dir="auto">{fix}</p></div>}
+              {order.status === "rejected" && <Link className="btn go-on wide" prefetch={false} href={again}><Icon name="cloudUpload" />{t.resend}</Link>}
+              {rest !== null && order.received !== null && (
+                <>
+                  <dl className="facts post-due">
+                    <div><dt>{t.received}</dt><dd><bdi>{money(order.received)}</bdi></dd></div>
+                    <div><dt>{t.remaining}</dt><dd><bdi>{money(rest)}</bdi></dd></div>
+                  </dl>
+                  <Link className="btn go-on wide" prefetch={false} href={again}>{t.payRest}<Icon name="arrow" /></Link>
+                </>
+              )}
+            </section>
           )}
-          {order.status === "rejected" && (
-            <>
-              <div className="fix"><strong>{t.howToFix}</strong>{order.note || t.fixDefault}</div>
-              <Link className="btn ink wide" href={again}>{t.resend}</Link>
-            </>
-          )}
-          {order.status === "underpaid" && rest !== null && order.received !== null && (
-            <>
-              {order.note && <div className="fix"><strong>{t.howToFix}</strong>{order.note}</div>}
-              <div className="cut" aria-hidden="true" />
-              <div className="kv"><span className="mute">{t.received}</span><strong>{money(order.received)}</strong></div>
-              <div className="kv sum"><span>{t.remaining}</span><strong className="display">{money(rest)}</strong></div>
-              <Link className="btn ink wide" style={{ marginTop: 14 }} href={again}>{t.payRest}</Link>
-            </>
-          )}
-          {closed && <Link className="btn ink wide" style={{ marginTop: 22 }} href={`/${lang}/p/${order.productId}`}>{t.orderAgain}</Link>}
-        </div>
-        <div className="aside">
-          {!closed && (
-            <>
-              <Telegram lang={lang} order={order} on={order.telegram} />
-              <p>{t.saveLink}</p>
-              <Copy className="gold" value={null} label={t.copyLink} done={t.copied} failed={t.copyFailed} />
-            </>
-          )}
-          <WhatsApp lang={lang} className="line" text={`${t.order} T-${order.number}`} />
-        </div>
-      </div>
-    </main>
+          <ol className="post-box post-progress" aria-label={t.orderProgress}>
+            {names.map((n, i) => (
+              <li key={n} data-done={i < at || undefined} aria-current={i === at ? "step" : undefined} data-fix={(i === at && bad) || undefined}>
+                <span aria-hidden="true">{i < at ? <Icon name="check" size={17} /> : i === at && bad ? <Icon name="info" size={18} /> : i + 1}</span>
+                <div>{i < at && <span className="sr">{t.stepDone} </span>}{n}{i === at && note && <small>{note}</small>}</div>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </Detail>
   );
 }

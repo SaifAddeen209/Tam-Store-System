@@ -1,17 +1,24 @@
-import Link from "next/link";
+import { PlanLink } from "@/components/customer";
+import { GoldLines } from "@/components/gold-lines";
 import { dict } from "@/lib/i18n";
 
-/** The address does not say which language the visitor reads, so this shows both. */
+/** Also works for a malformed link where the language is unknown. */
 export default function NotFound() {
   return (
-    <main className="w page stack">
-      {(["ar", "en"] as const).map((lang) => (
-        <div key={lang} lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
-          <h1 className="title">{dict[lang].notFound}</h1>
-          <p className="mute lead" style={{ marginBottom: 18 }}>{dict[lang].notFoundText}</p>
-          <Link className="btn line" href={`/${lang}`}>{dict[lang].allPlans}</Link>
+    <main className="home post">
+      <div className="trip post-center">
+        <div className="post-box post-empty">
+          <GoldLines />
+          <h1 className="post-code display" dir="ltr">404</h1>
+          {(["ar", "en"] as const).map((lang) => (
+            <section key={lang} lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
+              <h2>{dict[lang].notFound}</h2>
+              <p>{dict[lang].notFoundText}</p>
+              <PlanLink lang={lang} />
+            </section>
+          ))}
         </div>
-      ))}
+      </div>
     </main>
   );
 }

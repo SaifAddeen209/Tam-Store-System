@@ -546,3 +546,91 @@ test("forward to the receipt after another wallet: nothing moves until the butto
   await pay(page).click();
   expect(await opened(page)).toBe(id);
 });
+
+test("my orders: an empty device, a failed sign-in and a broken link have exits in both languages", async ({ page }) => {
+  for (const lang of ["ar", "en"]) {
+    await page.goto(`/${lang}/orders?login=failed`);
+    await expect(page.locator(".post-empty")).toBeVisible();
+    await expect(page.locator(".post-empty a")).toHaveAttribute("href", `/${lang}`);
+    await expect(page.locator(".post-body [role=alert]")).toBeVisible();
+    await expect(page.locator(".post-list")).toHaveCount(0);
+    await page.goto(`/${lang}/order/not-an-order`);
+    for (const target of ["ar", "en"]) {
+      const exit = page.locator(`.post-empty [lang="${target}"] a`);
+      await expect(exit).toBeVisible();
+      await expect(exit).toHaveAttribute("href", `/${target}`);
+    }
+  }
+});
+
+test("short and rejected payments keep the original order, display the amounts and never share the private link", async ({ page }) => {
+  await page.goto("/ar/p/chatgpt");
+  await pay(page).click();
+  const id = await opened(page);
+  const link = page.url();
+  const privatePart = new URL(link).pathname.split("/").pop()!;
+  await sql`update orders set status = 'underpaid', region_id = 'sar', amount = 30.50, amount_received = 18.35 where id = ${id}`;
+  for (const lang of ["ar", "en"]) {
+    await page.goto(`/${lang}/order/${privatePart}`);
+    await expect(page.locator(".post-due")).toContainText("18.35");
+    await expect(page.locator(".post-due")).toContainText("12.15");
+    await expect(page.locator(".post-progress [aria-current=step]")).toHaveAttribute("data-fix", "true");
+    await expect(page.locator(".post-main a")).toHaveAttribute("href", `/${lang}/order/${privatePart}?step=pay`);
+    const privateText = await page.locator("body").innerText();
+    expect(privateText.includes(privatePart)).toBe(false);
+    for (const external of await page.locator('a[href^="https:"]').all()) {
+      expect((await external.getAttribute("href"))!.includes(privatePart)).toBe(false);
+      await expect(external).toHaveAttribute("rel", /noreferrer/);
+    }
+  }
+  const note = "Check the receipt " + "x".repeat(175);
+  await sql`update orders set status = 'rejected', review_note = ${note} where id = ${id}`;
+  await page.goto(link);
+  await expect(page.locator(".post-main .notice")).toContainText(note);
+  await expect(page.locator(".post-due")).toHaveCount(0);
+  for (const width of [320, 360, 390, 880, 1440]) {
+    await page.setViewportSize({ width, height: 822 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.getByRole("link", { name: "رفع سند جديد" }).click();
+  await expect(next(page)).toBeEnabled();
+  expect(await status(id)).toBe("rejected");
+});
+
+test("a delivered email plan hides the address at expiry and does not offer another renewal when one is open", async ({ page }) => {
+  await page.goto("/ar/p/chatgpt");
+  await press(page, "type", "حساب خاص");
+  await pay(page).click();
+  const id = await opened(page);
+  const link = page.url();
+  const email = "fixture@example.test";
+  const [sub] = await sql`
+    insert into subscriptions (product_id, product_name, delivery, starts_at, ends_at, price_sar, price_days, lang, customer_email, last_order_id)
+    select product_id, product_name, 'email', now() - interval '2 days', now() + interval '28 days', price_sar, 30, lang, ${email}, id
+    from orders where id = ${id} returning id`;
+  try {
+    await sql`update orders set status = 'delivered', subscription_id = ${sub.id} where id = ${id}`;
+    await page.goto(link);
+    await expect(page.locator(".post-email")).toHaveText(email);
+    await expect(page.locator(".post-access")).toHaveCount(0);
+    await expect(page.locator(".post-main form")).toHaveCount(1);
+    await page.goto(link + "?renew=off");
+    await expect(page.locator(".post-main [role=alert]")).toBeVisible();
+    await expect(page.locator(".post-main form")).toHaveCount(0);
+    await sql`update subscriptions set ends_at = now() - interval '1 hour' where id = ${sub.id}`;
+    await page.goto(link);
+    await expect(page.locator(".post-title h1")).toContainText("انتهى اشتراكك");
+    await expect(page.locator(".post-main form")).toHaveCount(1);
+    expect((await page.locator("body").innerText()).includes(email)).toBe(false);
+    const [follow] = await sql`
+      insert into orders (product_id, product_name, delivery, months, price_sar, rates, kind, subscription_id, term_days)
+      select product_id, product_name, delivery, months, price_sar, rates, 'renewal', ${sub.id}, term_days from orders where id = ${id} returning id`;
+    made.add(follow.id);
+    await page.reload();
+    await expect(page.locator(".post-main a")).toHaveAttribute("href", /^\/ar\/order\/[\w-]{56}$/);
+    await expect(page.locator(".post-main form")).toHaveCount(0);
+  } finally {
+    await sql`update orders set subscription_id = null where subscription_id = ${sub.id}`;
+    await sql`delete from subscriptions where id = ${sub.id}`;
+  }
+});

@@ -17,20 +17,20 @@ export function Account({ lang, token }: { lang: Lang; token: string }) {
   });
   const rows = account ? [[t.login, account.login], [t.password, account.password], [t.yourSeat, account.seat], [t.accountNote, account.note]].filter(([, v]) => v) : [];
   return (
-    <div style={{ marginBlock: "12px 14px" }}>
+    <div className="post-access" aria-busy={busy}>
       {rows.map(([name, value]) => (
-        <div key={name} style={{ paddingBlock: 12, borderBottom: "1px solid #dad9d3" }}>
+        <div key={name} className="post-field">
           <span className="mute small">{name}</span>
-          <strong style={{ display: "block", fontSize: 19, overflowWrap: "anywhere" }}><bdi>{value}</bdi></strong>
+          <strong><bdi>{value}</bdi></strong>
         </div>
       ))}
       {failed && <p className="error" role="alert">{t.accountGone}</p>}
       {account ? (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 18 }}>
-          <Copy className="ink" value={rows.map(([n, v]) => `${n}: ${v}`).join("\n")} label={t.copyAll} done={t.copied} failed={t.copyFailed} />
-          <button type="button" className="btn ink-line" onClick={() => setAccount(null)}>{t.hide}</button>
+        <div className="post-controls">
+          <Copy className="go-on" icon value={rows.map(([n, v]) => `${n}: ${v}`).join("\n")} label={t.copyAll} done={t.copied} failed={t.copyFailed} />
+          <button type="button" className="btn line" aria-expanded={true} onClick={() => setAccount(null)}>{t.hide}</button>
         </div>
-      ) : <button type="button" className="btn ink wide" onClick={show} disabled={busy}>{busy ? t.working : t.show}</button>}
+      ) : <button type="button" className="btn gold wide" aria-expanded={false} onClick={show} disabled={busy}>{busy ? t.working : t.show}</button>}
     </div>
   );
 }
